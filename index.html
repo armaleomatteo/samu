@@ -13,6 +13,7 @@ canvas{display:block;width:100%;height:100%;cursor:crosshair}
 #dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0007;pointer-events:none}
 .box{position:fixed;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font-size:15px;line-height:1.5}
 #help{left:16px;bottom:16px;padding:12px 16px;max-width:320px}
+#status{left:16px;top:16px;padding:8px 12px;max-width:min(420px,70vw);font-size:14px;white-space:pre-wrap;display:none}
 #tip{left:50%;top:58%;transform:translateX(-50%);padding:6px 12px;display:none;pointer-events:none}
 #audiobar{position:fixed;right:16px;top:16px;display:flex;gap:8px}
 #audiobar button{position:static;padding:8px 14px;cursor:pointer;font:inherit}
@@ -32,6 +33,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <canvas id="c"></canvas>
 <div id="dot"></div>
 <div class="box" id="help">Clicca nella scena per guardarti intorno. Cammina con W A S D o con le frecce. Clicca un quadro o la sua targhetta per ingrandirlo. Esc per liberare il mouse.</div>
+<div class="box" id="status"></div>
 <div class="box" id="tip">Clicca per ingrandire</div>
 <div id="audiobar">
   <button class="box" id="music">Musica: spenta</button>
@@ -216,19 +218,31 @@ function buildPlaceholder(ch,c){
   function limb(x,y,mat,w,h){const g=new THREE.Group(); g.position.set(x,y,0); const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),mat); m.position.y=-h/2; g.add(m); I.add(g); return g;}
   ch.parts={legL:limb(-0.14,0.8,pants,0.2,0.8),legR:limb(0.14,0.8,pants,0.2,0.8),armL:limb(-0.4,1.45,coat,0.16,0.65),armR:limb(0.4,1.45,coat,0.16,0.65)};
 }
+const statusEl=document.getElementById("status"), statusLines={};
+function setStatus(key,msg){
+  if(msg==null) delete statusLines[key]; else statusLines[key]=msg;
+  const t=Object.values(statusLines).join("\n"); statusEl.textContent=t; statusEl.style.display=t?"block":"none";
+}
 function fitModel(obj,h){
   const b=new THREE.Box3().setFromObject(obj), sz=new THREE.Vector3(); b.getSize(sz);
-  obj.scale.multiplyScalar(h/(sz.y||1));
+  if(!isFinite(sz.y)||sz.y<=0) return;
+  obj.scale.multiplyScalar(h/sz.y);
   const b2=new THREE.Box3().setFromObject(obj), c=new THREE.Vector3(); b2.getCenter(c);
   obj.position.x-=c.x; obj.position.z-=c.z; obj.position.y-=b2.min.y;
 }
 function loadModel(ch,cfg){
   const ext=cfg.file.split("?")[0].split(".").pop().toLowerCase();
-  const fail=e=>console.warn("Impossibile caricare "+cfg.file,e);
+  const key=cfg.file; setStatus(key,"Carico "+cfg.file+"…");
+  const fail=e=>{
+    console.warn("Impossibile caricare "+cfg.file,e);
+    fetch(cfg.file).then(r=>setStatus(key,"Errore con "+cfg.file+": risposta "+r.status+(r.ok?" (il file c'è ma non si riesce a leggere il modello)":" (file non trovato: controlla cartella, nome e maiuscole)")))
+      .catch(()=>setStatus(key,"Errore con "+cfg.file+": impossibile scaricarlo"));
+  };
   if(ext==="glb"||ext==="gltf"){
     if(!THREE.GLTFLoader){ fail("GLTFLoader non caricato"); return; }
     new THREE.GLTFLoader().load(cfg.file, gltf=>{
-      const obj=gltf.scene; fitModel(obj,cfg.height||1.7);
+      const obj=gltf.scene; obj.traverse(o=>{ if(o.isMesh) o.frustumCulled=false; }); fitModel(obj,cfg.height||1.7);
+      setStatus(key,cfg.file+" caricato"); setTimeout(()=>setStatus(key,null),2500);
       const holder=new THREE.Group(); holder.rotation.y=(cfg.turn||0)*Math.PI/180; holder.add(obj);
       ch.inner.clear(); ch.parts=null; ch.inner.add(holder);
       if(gltf.animations&&gltf.animations.length){
@@ -243,7 +257,7 @@ function loadModel(ch,cfg){
     new THREE.TextureLoader().load(cfg.file, t=>{
       const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));
       sp.scale.set((cfg.height||1.7)*t.image.width/t.image.height,cfg.height||1.7,1); sp.center.set(0.5,0);
-      ch.inner.clear(); ch.parts=null; ch.inner.add(sp);
+      ch.inner.clear(); ch.parts=null; ch.inner.add(sp); setStatus(key,null);
     }, undefined, fail);
   }
 }
