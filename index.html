@@ -14,63 +14,144 @@ canvas{display:block;width:100%;height:100%;cursor:crosshair}
 .box{position:fixed;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font-size:15px;line-height:1.5}
 #help{left:16px;bottom:16px;padding:12px 16px;max-width:320px}
 #tip{left:50%;top:58%;transform:translateX(-50%);padding:6px 12px;display:none;pointer-events:none}
-#music{right:16px;top:16px;padding:8px 14px;cursor:pointer;font:inherit}
-#card{left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,88vw);padding:24px 28px;display:none}
-#card h2{margin:0 0 10px;font-size:24px;font-weight:normal;color:var(--accent)}
-#card p{margin:0 0 18px;white-space:pre-wrap;max-width:60ch}
+#audiobar{position:fixed;right:16px;top:16px;display:flex;gap:8px}
+#audiobar button{position:static;padding:8px 14px;cursor:pointer;font:inherit}
+#card{left:50%;top:50%;transform:translate(-50%,-50%);width:min(860px,92vw);max-height:90vh;overflow:auto;padding:20px 24px;display:none}
+#card img{display:block;width:100%;max-height:58vh;object-fit:contain;background:#0003;border:1px solid var(--line);border-radius:4px;margin:0 0 14px}
+#card h2{margin:0 0 8px;font-size:24px;font-weight:normal;color:var(--accent)}
+#card p{margin:0 0 16px;white-space:pre-wrap;max-width:70ch}
 #card button{font:inherit;padding:6px 16px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #pad{position:fixed;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));display:none;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px);gap:6px;touch-action:none;user-select:none;-webkit-user-select:none}
 #pad button{font-size:22px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:50%;opacity:.85;touch-action:none;padding:0}
 #pad button:active{background:var(--accent);color:var(--bg)}
-@media (pointer:coarse){#pad{display:grid}#help{display:none}#music{padding:12px 16px}}
+@media (pointer:coarse){#pad{display:grid}#help{display:none}#audiobar button{padding:12px 16px}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="dot"></div>
-<div class="box" id="help">Clicca nella scena per guardarti intorno. Cammina con W A S D o con le frecce. Clicca le targhette per leggere. Esc per liberare il mouse.</div>
-<div class="box" id="tip">Clicca per leggere</div>
-<button class="box" id="music">Musica: spenta</button>
+<div class="box" id="help">Clicca nella scena per guardarti intorno. Cammina con W A S D o con le frecce. Clicca un quadro o la sua targhetta per ingrandirlo. Esc per liberare il mouse.</div>
+<div class="box" id="tip">Clicca per ingrandire</div>
+<div id="audiobar">
+  <button class="box" id="music">Musica: spenta</button>
+  <button class="box" id="next" title="Traccia successiva" aria-label="Traccia successiva">⏭</button>
+</div>
 <div id="pad" aria-label="Comandi di movimento"><span></span><button data-k="ArrowUp" aria-label="Avanti">▲</button><span></span><button data-k="ArrowLeft" aria-label="Sinistra">◀</button><span></span><button data-k="ArrowRight" aria-label="Destra">▶</button><span></span><button data-k="ArrowDown" aria-label="Indietro">▼</button><span></span></div>
-<div class="box" id="card" role="dialog" aria-live="polite"><h2 id="ct"></h2><p id="cp"></p><button id="cx">Chiudi</button></div>
+<div class="box" id="card" role="dialog" aria-live="polite"><img id="ci" alt=""><h2 id="ct"></h2><p id="cp"></p><button id="cx">Chiudi</button></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-// Un titolo e un testo per ogni targhetta: modificali qui.
-const ART = Array.from({length:12},(_, i)=>({title:"Quadro "+(i+1), text:"Qui andrà il testo che scrivi tu per il quadro "+(i+1)+"."}));
+/* =====================================================
+   CONFIGURAZIONE — modifica solo questa parte
+   ===================================================== */
+
+// COLONNE SONORE: metti i file mp3 in una cartella "audio" nel repository GitHub
+// (accanto a index.html) e scrivi qui i nomi esatti, maiuscole comprese.
+// Se la lista è vuota o un file non si trova, parte una musichetta generata dal browser.
+const TRACKS = [
+  // {name:"Titolo che vedi sul pulsante", file:"audio/traccia1.mp3"},
+  // {name:"Seconda traccia", file:"audio/traccia2.mp3"},
+];
+
+// QUADRI: titolo, testo e (quando li avrai) immagine.
+// Per l'immagine metti il file in una cartella "img" e scrivi ad esempio img:"img/quadro1.jpg"
+// Lasciando img vuoto compare un segnaposto colorato.
+const ART = Array.from({length:12},(_, i)=>({
+  title:"Quadro "+(i+1),
+  text:"Qui andrà il testo che scrivi tu per il quadro "+(i+1)+".",
+  img:""
+}));
+
+/* ===================================================== */
 
 const cv = document.getElementById("c");
 const renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1a1612);
-const cam = new THREE.PerspectiveCamera(70, 1, 0.1, 80);
-cam.rotation.order = "YXZ";
-cam.position.set(0,1.7,6);
+const cam = new THREE.PerspectiveCamera(65, 1, 0.1, 80);
 
 const W=24, D=18, H=5;
-// Stanza: pareti e soffitto in un solo box visto da dentro
-scene.add(new THREE.Mesh(new THREE.BoxGeometry(W,H,D), new THREE.MeshStandardMaterial({color:0xe9e2d4, side:THREE.BackSide, roughness:1})));
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(W,D), new THREE.MeshStandardMaterial({color:0x8b6a47, roughness:.6}));
-floor.rotation.x = -Math.PI/2; floor.position.y = -H/2+0.01;
-scene.children[0].position.y = H/2; floor.position.y = 0.01;
-scene.add(floor);
-// Zoccolino
-const base = new THREE.Mesh(new THREE.BoxGeometry(W-0.02,0.25,D-0.02), new THREE.MeshStandardMaterial({color:0x5c4630, side:THREE.BackSide}));
-base.position.y = 0.125; scene.add(base);
 
-scene.add(new THREE.HemisphereLight(0xfff4e0,0x5a4632,0.85));
-[[-6,4.3,0],[6,4.3,0]].forEach(p=>{const l=new THREE.PointLight(0xffe8c4,0.7,22); l.position.set(...p); scene.add(l);});
+/* ---------- Stanza ---------- */
+const room = new THREE.Mesh(new THREE.BoxGeometry(W,H,D), new THREE.MeshStandardMaterial({color:0xe6dcc8, side:THREE.BackSide, roughness:1}));
+room.position.y = H/2; scene.add(room);
 
-// Panchina centrale
-const bench = new THREE.Mesh(new THREE.BoxGeometry(3,0.45,1), new THREE.MeshStandardMaterial({color:0x3a2a1c, roughness:.7}));
-bench.position.set(0,0.23,0); scene.add(bench);
+// Pavimento: parquet a listelli disegnato su canvas
+function parquet(){
+  const c=document.createElement("canvas"); c.width=c.height=512; const x=c.getContext("2d");
+  const cols=["#8d6a45","#7d5c3b","#9a7650","#86633f"];
+  const pw=128, ph=32;
+  for(let r=0;r<512/ph;r++){
+    for(let q=-1;q<512/pw+1;q++){
+      const ox=(r%2)*pw/2;
+      x.fillStyle=cols[(r*3+q*7+((r*q)&3)+8)%4];
+      x.fillRect(q*pw+ox,r*ph,pw,ph);
+      x.strokeStyle="#3b2a1b"; x.lineWidth=2; x.strokeRect(q*pw+ox,r*ph,pw,ph);
+      x.strokeStyle="rgba(255,235,200,.08)"; x.lineWidth=1;
+      for(let l=6;l<ph;l+=8){x.beginPath();x.moveTo(q*pw+ox+4,r*ph+l);x.lineTo(q*pw+ox+pw-4,r*ph+l);x.stroke();}
+    }
+  }
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(W/4,D/4);
+  if(renderer.capabilities.getMaxAnisotropy) t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  return t;
+}
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(W,D), new THREE.MeshStandardMaterial({map:parquet(), roughness:.45, metalness:.1}));
+floor.rotation.x=-Math.PI/2; floor.position.y=0.01; scene.add(floor);
 
-// Cornici + targhette
-const frameMat = new THREE.MeshStandardMaterial({color:0x9a7a35, metalness:.5, roughness:.4});
-const canvasMat = new THREE.MeshStandardMaterial({color:0xd8d3c8, roughness:1});
-const plaques = [];
+// Tappeto centrale con bordo decorato
+function rugTex(){
+  const c=document.createElement("canvas"); c.width=512; c.height=256; const x=c.getContext("2d");
+  x.fillStyle="#6b1f2a"; x.fillRect(0,0,512,256);
+  x.strokeStyle="#d9b46a"; x.lineWidth=10; x.strokeRect(14,14,484,228);
+  x.lineWidth=3; x.strokeRect(34,34,444,188);
+  x.fillStyle="#d9b46a";
+  for(let i=0;i<9;i++){ x.beginPath(); x.moveTo(60+i*49,128); x.lineTo(84+i*49,104); x.lineTo(108+i*49,128); x.lineTo(84+i*49,152); x.closePath(); x.globalAlpha=.55; x.fill(); }
+  x.globalAlpha=1;
+  return new THREE.CanvasTexture(c);
+}
+const rug = new THREE.Mesh(new THREE.PlaneGeometry(12,6), new THREE.MeshStandardMaterial({map:rugTex(), roughness:1}));
+rug.rotation.x=-Math.PI/2; rug.position.y=0.02; scene.add(rug);
+
+// Zoccolino a vista su tutte le pareti
+const baseMat = new THREE.MeshStandardMaterial({color:0x4a3624, roughness:.6});
+[[0,-D/2+0.05,W,0.1],[0,D/2-0.05,W,0.1]].forEach(([x,z,w,d])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,0.3,d),baseMat);m.position.set(x,0.15,z);scene.add(m);});
+[[-W/2+0.05],[W/2-0.05]].forEach(([x])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.3,D),baseMat);m.position.set(x,0.15,0);scene.add(m);});
+// Cornice del soffitto
+const crown = new THREE.MeshStandardMaterial({color:0xf2ead8, roughness:.8});
+[[0,-D/2+0.1,W,0.2],[0,D/2-0.1,W,0.2]].forEach(([x,z,w,d])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,0.25,d),crown);m.position.set(x,H-0.12,z);scene.add(m);});
+[[-W/2+0.1],[W/2-0.1]].forEach(([x])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.25,D),crown);m.position.set(x,H-0.12,0);scene.add(m);});
+
+// Luci
+scene.add(new THREE.HemisphereLight(0xfff4e0,0x5a4632,0.8));
+[[-6,4.3,0],[6,4.3,0],[0,4.3,-6],[0,4.3,6]].forEach(p=>{const l=new THREE.PointLight(0xffe8c4,0.55,20); l.position.set(...p); scene.add(l);});
+
+// Panchina centrale rifinita
+const wood = new THREE.MeshStandardMaterial({color:0x3a2a1c, roughness:.6});
+const cushion = new THREE.MeshStandardMaterial({color:0x7a2a36, roughness:.9});
+const bench = new THREE.Group();
+const seat = new THREE.Mesh(new THREE.BoxGeometry(3,0.12,1),wood); seat.position.y=0.45; bench.add(seat);
+const pad = new THREE.Mesh(new THREE.BoxGeometry(2.8,0.14,0.8),cushion); pad.position.y=0.56; bench.add(pad);
+[[-1.35,-0.38],[1.35,-0.38],[-1.35,0.38],[1.35,0.38]].forEach(([x,z])=>{const l=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.04,0.45,10),wood); l.position.set(x,0.22,z); bench.add(l);});
+scene.add(bench);
+
+/* ---------- Quadri ---------- */
+const goldMat = new THREE.MeshStandardMaterial({color:0xc9a24a, metalness:.7, roughness:.3});
+const darkGold = new THREE.MeshStandardMaterial({color:0x7d5f22, metalness:.6, roughness:.45});
+const matMat = new THREE.MeshStandardMaterial({color:0xf1ead8, roughness:1});
+const clickables = []; // quadri + targhette
+
+function placeholderCanvas(i){
+  const c=document.createElement("canvas"); c.width=600; c.height=420; const x=c.getContext("2d");
+  const h=(i*47+20)%360;
+  const g=x.createLinearGradient(0,0,600,420); g.addColorStop(0,`hsl(${h},35%,72%)`); g.addColorStop(1,`hsl(${(h+50)%360},40%,38%)`);
+  x.fillStyle=g; x.fillRect(0,0,600,420);
+  x.fillStyle="rgba(255,255,255,.18)"; x.beginPath(); x.arc(420,150,90,0,7); x.fill();
+  x.fillStyle="rgba(0,0,0,.18)"; x.beginPath(); x.moveTo(0,420); x.lineTo(220,230); x.lineTo(380,420); x.fill();
+  x.fillStyle="rgba(255,255,255,.85)"; x.font="32px Georgia, serif"; x.textAlign="center"; x.fillText("Quadro "+(i+1),300,60);
+  return c;
+}
 function label(n){
   const c=document.createElement("canvas"); c.width=160; c.height=100;
   const x=c.getContext("2d"); x.fillStyle="#1f1a15"; x.fillRect(0,0,160,100);
@@ -80,10 +161,24 @@ function label(n){
 }
 function addFrame(i,x,z,rotY){
   const g = new THREE.Group(); g.position.set(x,2.4,z); g.rotation.y = rotY;
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.5,1.9,0.12), frameMat));
-  const pic = new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.5), canvasMat); pic.position.z = 0.07; g.add(pic);
+  // Cornice a strati: modanatura esterna, gradino scuro, listello interno, passepartout
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.7,2.1,0.1), goldMat));
+  const s1=new THREE.Mesh(new THREE.BoxGeometry(2.5,1.9,0.16), darkGold); s1.position.z=0.01; g.add(s1);
+  const s2=new THREE.Mesh(new THREE.BoxGeometry(2.38,1.78,0.2), goldMat); s2.position.z=0.01; g.add(s2);
+  const s3=new THREE.Mesh(new THREE.BoxGeometry(2.22,1.62,0.22), darkGold); s3.position.z=0.01; g.add(s3);
+  const mat=new THREE.Mesh(new THREE.BoxGeometry(2.14,1.54,0.24), matMat); g.add(mat);
+  // Decori agli angoli
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sy])=>{
+    const o=new THREE.Mesh(new THREE.SphereGeometry(0.1,14,10), goldMat); o.position.set(sx*1.32,sy*1.02,0.08); o.scale.z=.7; g.add(o);
+  });
+  // Tela
+  const tex = new THREE.CanvasTexture(placeholderCanvas(i));
+  const pic = new THREE.Mesh(new THREE.PlaneGeometry(1.86,1.3), new THREE.MeshBasicMaterial({map:tex}));
+  pic.position.z=0.13; pic.userData.idx=i; g.add(pic); clickables.push(pic);
+  if(ART[i].img){ new THREE.TextureLoader().load(ART[i].img, t=>{ pic.material.map=t; pic.material.needsUpdate=true; }); }
+  // Targhetta sotto la cornice
   const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.31), new THREE.MeshBasicMaterial({map:label(i+1)}));
-  pl.position.set(1.8,-0.4,0.03); pl.userData.idx = i; g.add(pl); plaques.push(pl);
+  pl.position.set(0,-1.42,0.06); pl.userData.idx=i; g.add(pl); clickables.push(pl);
   scene.add(g);
 }
 let k=0;
@@ -92,19 +187,34 @@ let k=0;
 [-3.5,3.5].forEach(z=>addFrame(k++, -W/2+0.07, z,  Math.PI/2));
 [-3.5,3.5].forEach(z=>addFrame(k++,  W/2-0.07, z, -Math.PI/2));
 
-// Input
-const keys={}; let yaw=0, pitch=0, locked=false, drag=false, moved=0, cardOpen=false;
+/* ---------- Personaggio (segnaposto) ----------
+   Quando avrai sprite o modello 3D, basterà sostituire il contenuto di buildPlayer(). */
+const player = new THREE.Group();
+let legL, legR, armL, armR;
+function buildPlayer(){
+  const skin=new THREE.MeshStandardMaterial({color:0xe3b894,roughness:.8});
+  const coat=new THREE.MeshStandardMaterial({color:0x2f4a6b,roughness:.7});
+  const pants=new THREE.MeshStandardMaterial({color:0x2a2a33,roughness:.8});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.7,0.3),coat); body.position.y=1.15; player.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.2,16,12),skin); head.position.y=1.7; player.add(head);
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(0.21,16,12,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0x3a2a1c})); hair.position.y=1.72; player.add(hair);
+  function limb(x,y,mat,w,h){const g=new THREE.Group(); g.position.set(x,y,0); const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),mat); m.position.y=-h/2; g.add(m); player.add(g); return g;}
+  legL=limb(-0.14,0.8,pants,0.2,0.8); legR=limb(0.14,0.8,pants,0.2,0.8);
+  armL=limb(-0.4,1.45,coat,0.16,0.65); armR=limb(0.4,1.45,coat,0.16,0.65);
+}
+buildPlayer();
+player.position.set(0,0,3.5);
+scene.add(player);
+
+/* ---------- Input ---------- */
+const keys={}; let yaw=0, elev=0.35, locked=false, drag=false, moved=0, cardOpen=false;
 addEventListener("keydown",e=>{keys[e.code]=true; if(e.code==="Escape") closeCard();});
 addEventListener("keyup",e=>keys[e.code]=false);
-function look(dx,dy){ yaw-=dx*0.0022; pitch=Math.max(-1.2,Math.min(1.2,pitch-dy*0.0022)); }
+function look(dx,dy){ yaw-=dx*0.0022; elev=Math.max(-0.15,Math.min(1.1,elev+dy*0.0022)); }
 cv.addEventListener("mousedown",()=>{drag=true; moved=0;});
-addEventListener("mouseup",e=>{
-  if(!drag) return; drag=false;
-  if(moved<5) pick(e);
-});
+addEventListener("mouseup",e=>{ if(!drag) return; drag=false; if(moved<5) pick(e); });
 addEventListener("mousemove",e=>{
-  if(locked){ look(e.movementX,e.movementY); moved+=Math.abs(e.movementX)+Math.abs(e.movementY); }
-  else if(drag){ look(e.movementX,e.movementY); moved+=Math.abs(e.movementX)+Math.abs(e.movementY); }
+  if(locked||drag){ look(e.movementX,e.movementY); moved+=Math.abs(e.movementX)+Math.abs(e.movementY); }
 });
 document.addEventListener("pointerlockchange",()=>{locked=document.pointerLockElement===cv;});
 
@@ -112,8 +222,8 @@ const ray = new THREE.Raycaster(); const v2 = new THREE.Vector2();
 function hit(e,useCenter){
   if(useCenter) v2.set(0,0); else v2.set(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1);
   ray.setFromCamera(v2,cam);
-  const r = ray.intersectObjects(plaques)[0];
-  return r && r.distance<7 ? r.object.userData.idx : -1;
+  const r = ray.intersectObjects(clickables)[0];
+  return r && r.distance<11 ? r.object.userData.idx : -1;
 }
 function pick(e){
   if(cardOpen) return;
@@ -122,6 +232,9 @@ function pick(e){
   else if(!locked){ try{ cv.requestPointerLock(); }catch(_){} document.getElementById("help").style.display="none"; }
 }
 function openCard(i){
+  const im=document.getElementById("ci");
+  im.src = ART[i].img || placeholderCanvas(i).toDataURL();
+  im.alt = ART[i].title;
   document.getElementById("ct").textContent = ART[i].title;
   document.getElementById("cp").textContent = ART[i].text;
   document.getElementById("card").style.display="block"; cardOpen=true;
@@ -130,7 +243,7 @@ function openCard(i){
 function closeCard(){ document.getElementById("card").style.display="none"; cardOpen=false; }
 document.getElementById("cx").onclick = closeCard;
 
-// Mobile: tastini direzionali + trascina per guardarti intorno + tocca le targhette
+// Mobile
 document.querySelectorAll("#pad button").forEach(b=>{
   const k=b.dataset.k, on=e=>{e.preventDefault(); keys[k]=true;}, off=()=>{keys[k]=false;};
   b.addEventListener("pointerdown",on); b.addEventListener("pointerup",off);
@@ -147,43 +260,87 @@ cv.addEventListener("touchend",e=>{
   if(tmove<8 && !cardOpen){ const t=e.changedTouches[0], i=hit(t,false); if(i>=0) openCard(i); }
 },{passive:false});
 
-// Musica ambient generata al volo (nessun file)
-let actx=null, musicOn=false, timer=null;
+/* ---------- Musica ---------- */
+const musicBtn=document.getElementById("music"), nextBtn=document.getElementById("next");
+let musicOn=false, ti=0, aud=null;
+// Fallback: musichetta generata dal browser
+let actx=null, synthTimer=null;
 const notes=[261.63,293.66,329.63,392,440,523.25,392,329.63];
 function tone(f){
   const o=actx.createOscillator(), g=actx.createGain(); o.type="sine"; o.frequency.value=f;
   const t=actx.currentTime; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.05,t+0.08); g.gain.exponentialRampToValueAtTime(0.0001,t+2.6);
   o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+2.7);
 }
-document.getElementById("music").onclick = function(){
+function startSynth(){
   try{
-    if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)();
-    musicOn=!musicOn;
-    if(musicOn){ let n=0; actx.resume(); tone(130.81); timer=setInterval(()=>{ tone(notes[n++%notes.length]); if(n%8===0) tone(130.81); },900); }
-    else clearInterval(timer);
-    this.textContent = "Musica: "+(musicOn?"accesa":"spenta");
-  }catch(_){ this.textContent="Musica non disponibile"; }
+    if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+    actx.resume(); let n=0; tone(130.81);
+    clearInterval(synthTimer);
+    synthTimer=setInterval(()=>{ tone(notes[n++%notes.length]); if(n%8===0) tone(130.81); },900);
+    musicBtn.textContent="Musica: accesa";
+  }catch(_){ musicBtn.textContent="Musica non disponibile"; }
+}
+function stopAll(){ clearInterval(synthTimer); if(aud){aud.pause(); aud=null;} }
+function playTrack(){
+  stopAll();
+  if(!TRACKS.length){ startSynth(); return; }
+  const t=TRACKS[ti%TRACKS.length];
+  aud=new Audio(t.file); aud.volume=0.5;
+  aud.onended=()=>{ ti=(ti+1)%TRACKS.length; if(musicOn) playTrack(); };
+  aud.onerror=()=>{ aud=null; startSynth(); };
+  aud.play().then(()=>{ musicBtn.textContent="♪ "+t.name; }).catch(()=>{ aud=null; startSynth(); });
+}
+musicBtn.onclick=()=>{
+  musicOn=!musicOn;
+  if(musicOn) playTrack(); else { stopAll(); musicBtn.textContent="Musica: spenta"; }
 };
+nextBtn.onclick=()=>{ if(!TRACKS.length) return; ti=(ti+1)%TRACKS.length; musicOn=true; playTrack(); };
+if(TRACKS.length<2) nextBtn.style.display="none";
 
-// Loop
+/* ---------- Ciclo ---------- */
 const tip=document.getElementById("tip");
 const clock=new THREE.Clock();
 function resize(){ renderer.setSize(innerWidth,innerHeight,false); cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix(); }
 addEventListener("resize",resize); resize();
+
+let heading=0, walk=0;
+const CAM_DIST=3.6, HEAD_Y=1.5;
 function frame(){
   const dt=Math.min(clock.getDelta(),0.05);
+  let moving=false;
   if(!cardOpen){
     const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
     const s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
     if(f||s){
       const sp=4*dt, dx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*sp, dz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*sp;
-      const nx=cam.position.x+dx, nz=cam.position.z+dz;
-      const inBench=(x,z)=>Math.abs(x)<1.9&&Math.abs(z)<0.9;
-      if(Math.abs(nx)<W/2-0.8 && !inBench(nx,cam.position.z)) cam.position.x=nx;
-      if(Math.abs(nz)<D/2-0.8 && !inBench(cam.position.x,nz)) cam.position.z=nz;
+      const p=player.position, nx=p.x+dx, nz=p.z+dz;
+      const inBench=(x,z)=>Math.abs(x)<2.2&&Math.abs(z)<1.2;
+      if(Math.abs(nx)<W/2-0.8 && !inBench(nx,p.z)) p.x=nx;
+      if(Math.abs(nz)<D/2-0.8 && !inBench(p.x,nz)) p.z=nz;
+      // il personaggio si gira verso la direzione di marcia
+      const target=Math.atan2(-dx,-dz);
+      let d=target-heading; d=Math.atan2(Math.sin(d),Math.cos(d));
+      heading+=d*Math.min(1,dt*12);
+      moving=true;
     }
   }
-  cam.rotation.set(pitch,yaw,0);
+  player.rotation.y=heading;
+  walk+= moving? dt*9 : 0;
+  const sw=moving?Math.sin(walk)*0.7:0;
+  legL.rotation.x=sw; legR.rotation.x=-sw; armL.rotation.x=-sw*.8; armR.rotation.x=sw*.8;
+  player.position.y = moving? Math.abs(Math.sin(walk))*0.04 : 0;
+
+  // Camera in terza persona, dietro al personaggio
+  const hx=player.position.x, hy=HEAD_Y, hz=player.position.z;
+  let cx=hx+Math.sin(yaw)*Math.cos(elev)*CAM_DIST;
+  let cy=hy+Math.sin(elev)*CAM_DIST;
+  let cz=hz+Math.cos(yaw)*Math.cos(elev)*CAM_DIST;
+  cx=Math.max(-W/2+0.3,Math.min(W/2-0.3,cx));
+  cz=Math.max(-D/2+0.3,Math.min(D/2-0.3,cz));
+  cy=Math.max(0.4,Math.min(H-0.3,cy));
+  cam.position.set(cx,cy,cz);
+  cam.lookAt(hx,hy+0.1,hz);
+
   tip.style.display = (!cardOpen && hit(null,true)>=0) ? "block":"none";
   renderer.render(scene,cam);
   requestAnimationFrame(frame);
