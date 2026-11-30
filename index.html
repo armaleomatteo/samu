@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Il museo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#1b1815;--ink:#efe8dc;--panel:#262019;--line:#4a3f33;--accent:#d9a766;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f3efe8;--ink:#2a2420;--panel:#fbf8f2;--line:#cdbfa8;--accent:#8a5a2b}}
+:root[data-theme="light"]{--bg:#f3efe8;--ink:#2a2420;--panel:#fbf8f2;--line:#cdbfa8;--accent:#8a5a2b}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;overflow:hidden}
+canvas{display:block;width:100%;height:100%;cursor:crosshair}
+#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0007;pointer-events:none}
+.box{position:fixed;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font-size:15px;line-height:1.5}
+#help{left:16px;bottom:16px;padding:12px 16px;max-width:320px}
+#tip{left:50%;top:58%;transform:translateX(-50%);padding:6px 12px;display:none;pointer-events:none}
+#music{right:16px;top:16px;padding:8px 14px;cursor:pointer;font:inherit}
+#card{left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,88vw);padding:24px 28px;display:none}
+#card h2{margin:0 0 10px;font-size:24px;font-weight:normal;color:var(--accent)}
+#card p{margin:0 0 18px;white-space:pre-wrap;max-width:60ch}
+#card button{font:inherit;padding:6px 16px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#pad{position:fixed;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));display:none;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px);gap:6px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pad button{font-size:22px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:50%;opacity:.85;touch-action:none;padding:0}
+#pad button:active{background:var(--accent);color:var(--bg)}
+@media (pointer:coarse){#pad{display:grid}#help{display:none}#music{padding:12px 16px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="dot"></div>
+<div class="box" id="help">Clicca nella scena per guardarti intorno. Cammina con W A S D o con le frecce. Clicca le targhette per leggere. Esc per liberare il mouse.</div>
+<div class="box" id="tip">Clicca per leggere</div>
+<button class="box" id="music">Musica: spenta</button>
+<div id="pad" aria-label="Comandi di movimento"><span></span><button data-k="ArrowUp" aria-label="Avanti">▲</button><span></span><button data-k="ArrowLeft" aria-label="Sinistra">◀</button><span></span><button data-k="ArrowRight" aria-label="Destra">▶</button><span></span><button data-k="ArrowDown" aria-label="Indietro">▼</button><span></span></div>
+<div class="box" id="card" role="dialog" aria-live="polite"><h2 id="ct"></h2><p id="cp"></p><button id="cx">Chiudi</button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// Un titolo e un testo per ogni targhetta: modificali qui.
+const ART = Array.from({length:12},(_, i)=>({title:"Quadro "+(i+1), text:"Qui andrà il testo che scrivi tu per il quadro "+(i+1)+"."}));
+
+const cv = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1612);
+const cam = new THREE.PerspectiveCamera(70, 1, 0.1, 80);
+cam.rotation.order = "YXZ";
+cam.position.set(0,1.7,6);
+
+const W=24, D=18, H=5;
+// Stanza: pareti e soffitto in un solo box visto da dentro
+scene.add(new THREE.Mesh(new THREE.BoxGeometry(W,H,D), new THREE.MeshStandardMaterial({color:0xe9e2d4, side:THREE.BackSide, roughness:1})));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(W,D), new THREE.MeshStandardMaterial({color:0x8b6a47, roughness:.6}));
+floor.rotation.x = -Math.PI/2; floor.position.y = -H/2+0.01;
+scene.children[0].position.y = H/2; floor.position.y = 0.01;
+scene.add(floor);
+// Zoccolino
+const base = new THREE.Mesh(new THREE.BoxGeometry(W-0.02,0.25,D-0.02), new THREE.MeshStandardMaterial({color:0x5c4630, side:THREE.BackSide}));
+base.position.y = 0.125; scene.add(base);
+
+scene.add(new THREE.HemisphereLight(0xfff4e0,0x5a4632,0.85));
+[[-6,4.3,0],[6,4.3,0]].forEach(p=>{const l=new THREE.PointLight(0xffe8c4,0.7,22); l.position.set(...p); scene.add(l);});
+
+// Panchina centrale
+const bench = new THREE.Mesh(new THREE.BoxGeometry(3,0.45,1), new THREE.MeshStandardMaterial({color:0x3a2a1c, roughness:.7}));
+bench.position.set(0,0.23,0); scene.add(bench);
+
+// Cornici + targhette
+const frameMat = new THREE.MeshStandardMaterial({color:0x9a7a35, metalness:.5, roughness:.4});
+const canvasMat = new THREE.MeshStandardMaterial({color:0xd8d3c8, roughness:1});
+const plaques = [];
+function label(n){
+  const c=document.createElement("canvas"); c.width=160; c.height=100;
+  const x=c.getContext("2d"); x.fillStyle="#1f1a15"; x.fillRect(0,0,160,100);
+  x.strokeStyle="#b8964f"; x.lineWidth=3; x.strokeRect(4,4,152,92);
+  x.fillStyle="#e8d6a8"; x.font="22px Georgia, serif"; x.textAlign="center"; x.fillText("Quadro",80,42); x.fillText(String(n),80,72);
+  return new THREE.CanvasTexture(c);
+}
+function addFrame(i,x,z,rotY){
+  const g = new THREE.Group(); g.position.set(x,2.4,z); g.rotation.y = rotY;
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.5,1.9,0.12), frameMat));
+  const pic = new THREE.Mesh(new THREE.PlaneGeometry(2.1,1.5), canvasMat); pic.position.z = 0.07; g.add(pic);
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.31), new THREE.MeshBasicMaterial({map:label(i+1)}));
+  pl.position.set(1.8,-0.4,0.03); pl.userData.idx = i; g.add(pl); plaques.push(pl);
+  scene.add(g);
+}
+let k=0;
+[-8.25,-2.75,2.75,8.25].forEach(x=>addFrame(k++, x, -D/2+0.07, 0));
+[-8.25,-2.75,2.75,8.25].forEach(x=>addFrame(k++, x,  D/2-0.07, Math.PI));
+[-3.5,3.5].forEach(z=>addFrame(k++, -W/2+0.07, z,  Math.PI/2));
+[-3.5,3.5].forEach(z=>addFrame(k++,  W/2-0.07, z, -Math.PI/2));
+
+// Input
+const keys={}; let yaw=0, pitch=0, locked=false, drag=false, moved=0, cardOpen=false;
+addEventListener("keydown",e=>{keys[e.code]=true; if(e.code==="Escape") closeCard();});
+addEventListener("keyup",e=>keys[e.code]=false);
+function look(dx,dy){ yaw-=dx*0.0022; pitch=Math.max(-1.2,Math.min(1.2,pitch-dy*0.0022)); }
+cv.addEventListener("mousedown",()=>{drag=true; moved=0;});
+addEventListener("mouseup",e=>{
+  if(!drag) return; drag=false;
+  if(moved<5) pick(e);
+});
+addEventListener("mousemove",e=>{
+  if(locked){ look(e.movementX,e.movementY); moved+=Math.abs(e.movementX)+Math.abs(e.movementY); }
+  else if(drag){ look(e.movementX,e.movementY); moved+=Math.abs(e.movementX)+Math.abs(e.movementY); }
+});
+document.addEventListener("pointerlockchange",()=>{locked=document.pointerLockElement===cv;});
+
+const ray = new THREE.Raycaster(); const v2 = new THREE.Vector2();
+function hit(e,useCenter){
+  if(useCenter) v2.set(0,0); else v2.set(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1);
+  ray.setFromCamera(v2,cam);
+  const r = ray.intersectObjects(plaques)[0];
+  return r && r.distance<7 ? r.object.userData.idx : -1;
+}
+function pick(e){
+  if(cardOpen) return;
+  const i = hit(e, locked);
+  if(i>=0) openCard(i);
+  else if(!locked){ try{ cv.requestPointerLock(); }catch(_){} document.getElementById("help").style.display="none"; }
+}
+function openCard(i){
+  document.getElementById("ct").textContent = ART[i].title;
+  document.getElementById("cp").textContent = ART[i].text;
+  document.getElementById("card").style.display="block"; cardOpen=true;
+  if(document.pointerLockElement) document.exitPointerLock();
+}
+function closeCard(){ document.getElementById("card").style.display="none"; cardOpen=false; }
+document.getElementById("cx").onclick = closeCard;
+
+// Mobile: tastini direzionali + trascina per guardarti intorno + tocca le targhette
+document.querySelectorAll("#pad button").forEach(b=>{
+  const k=b.dataset.k, on=e=>{e.preventDefault(); keys[k]=true;}, off=()=>{keys[k]=false;};
+  b.addEventListener("pointerdown",on); b.addEventListener("pointerup",off);
+  b.addEventListener("pointerleave",off); b.addEventListener("pointercancel",off);
+});
+let tx=0, ty=0, tmove=0;
+cv.addEventListener("touchstart",e=>{e.preventDefault(); const t=e.touches[0]; tx=t.clientX; ty=t.clientY; tmove=0;},{passive:false});
+cv.addEventListener("touchmove",e=>{
+  e.preventDefault(); const t=e.touches[0];
+  look((t.clientX-tx)*1.6,(t.clientY-ty)*1.6); tmove+=Math.abs(t.clientX-tx)+Math.abs(t.clientY-ty); tx=t.clientX; ty=t.clientY;
+},{passive:false});
+cv.addEventListener("touchend",e=>{
+  e.preventDefault();
+  if(tmove<8 && !cardOpen){ const t=e.changedTouches[0], i=hit(t,false); if(i>=0) openCard(i); }
+},{passive:false});
+
+// Musica ambient generata al volo (nessun file)
+let actx=null, musicOn=false, timer=null;
+const notes=[261.63,293.66,329.63,392,440,523.25,392,329.63];
+function tone(f){
+  const o=actx.createOscillator(), g=actx.createGain(); o.type="sine"; o.frequency.value=f;
+  const t=actx.currentTime; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.05,t+0.08); g.gain.exponentialRampToValueAtTime(0.0001,t+2.6);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+2.7);
+}
+document.getElementById("music").onclick = function(){
+  try{
+    if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)();
+    musicOn=!musicOn;
+    if(musicOn){ let n=0; actx.resume(); tone(130.81); timer=setInterval(()=>{ tone(notes[n++%notes.length]); if(n%8===0) tone(130.81); },900); }
+    else clearInterval(timer);
+    this.textContent = "Musica: "+(musicOn?"accesa":"spenta");
+  }catch(_){ this.textContent="Musica non disponibile"; }
+};
+
+// Loop
+const tip=document.getElementById("tip");
+const clock=new THREE.Clock();
+function resize(){ renderer.setSize(innerWidth,innerHeight,false); cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix(); }
+addEventListener("resize",resize); resize();
+function frame(){
+  const dt=Math.min(clock.getDelta(),0.05);
+  if(!cardOpen){
+    const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
+    const s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+    if(f||s){
+      const sp=4*dt, dx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*sp, dz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*sp;
+      const nx=cam.position.x+dx, nz=cam.position.z+dz;
+      const inBench=(x,z)=>Math.abs(x)<1.9&&Math.abs(z)<0.9;
+      if(Math.abs(nx)<W/2-0.8 && !inBench(nx,cam.position.z)) cam.position.x=nx;
+      if(Math.abs(nz)<D/2-0.8 && !inBench(cam.position.x,nz)) cam.position.z=nz;
+    }
+  }
+  cam.rotation.set(pitch,yaw,0);
+  tip.style.display = (!cardOpen && hit(null,true)>=0) ? "block":"none";
+  renderer.render(scene,cam);
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>
