@@ -41,6 +41,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <div class="box" id="card" role="dialog" aria-live="polite"><img id="ci" alt=""><h2 id="ct"></h2><p id="cp"></p><button id="cx">Chiudi</button></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
 /* =====================================================
    CONFIGURAZIONE — modifica solo questa parte
@@ -64,14 +65,27 @@ const ART = Array.from({length:12},(_, i)=>({
   img:""
 }));
 
+// PERSONAGGI: metti i modelli in una cartella "models" e scrivi il percorso.
+//  - Modello 3D: file .glb (consigliato) oppure .gltf
+//  - Sprite: file .png con sfondo trasparente (resta sempre rivolto verso la camera)
+// height = altezza in metri nel museo (il modello si ridimensiona da solo)
+// turn   = gradi di rotazione se il modello cammina "di lato" o "di spalle" (prova 0, 90, 180, -90)
+// Con file vuoto compare un omino segnaposto.
+const CHARACTERS = {
+  // Il personaggio che muovi tu (Deltarune)
+  player:   { file:"", height:1.7, turn:0 },     // es. file:"models/deltarune.glb"
+  // Quello che ti segue (Professor Layton)
+  follower: { file:"", height:1.8, turn:0 }      // es. file:"models/layton.glb"
+};
+
 /* ===================================================== */
 
 const cv = document.getElementById("c");
-const renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true});
+const renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true, logarithmicDepthBuffer:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1a1612);
-const cam = new THREE.PerspectiveCamera(65, 1, 0.1, 80);
+const cam = new THREE.PerspectiveCamera(65, 1, 0.3, 80);
 
 const W=24, D=18, H=5;
 
@@ -99,7 +113,7 @@ function parquet(){
   return t;
 }
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(W,D), new THREE.MeshStandardMaterial({map:parquet(), roughness:.45, metalness:.1}));
-floor.rotation.x=-Math.PI/2; floor.position.y=0.01; scene.add(floor);
+floor.rotation.x=-Math.PI/2; floor.position.y=0.03; scene.add(floor);
 
 // Tappeto centrale con bordo decorato
 function rugTex(){
@@ -113,7 +127,7 @@ function rugTex(){
   return new THREE.CanvasTexture(c);
 }
 const rug = new THREE.Mesh(new THREE.PlaneGeometry(12,6), new THREE.MeshStandardMaterial({map:rugTex(), roughness:1}));
-rug.rotation.x=-Math.PI/2; rug.position.y=0.02; scene.add(rug);
+rug.rotation.x=-Math.PI/2; rug.position.y=0.07; scene.add(rug);
 
 // Zoccolino a vista su tutte le pareti
 const baseMat = new THREE.MeshStandardMaterial({color:0x4a3624, roughness:.6});
@@ -163,19 +177,19 @@ function label(n){
 function addFrame(i,x,z,rotY){
   const g = new THREE.Group(); g.position.set(x,2.4,z); g.rotation.y = rotY;
   // Cornice a strati: modanatura esterna, gradino scuro, listello interno, passepartout
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.7,2.1,0.1), goldMat));
-  const s1=new THREE.Mesh(new THREE.BoxGeometry(2.5,1.9,0.16), darkGold); s1.position.z=0.01; g.add(s1);
-  const s2=new THREE.Mesh(new THREE.BoxGeometry(2.38,1.78,0.2), goldMat); s2.position.z=0.01; g.add(s2);
-  const s3=new THREE.Mesh(new THREE.BoxGeometry(2.22,1.62,0.22), darkGold); s3.position.z=0.01; g.add(s3);
-  const mat=new THREE.Mesh(new THREE.BoxGeometry(2.14,1.54,0.24), matMat); g.add(mat);
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.7,2.1,0.10), goldMat));
+  const s1=new THREE.Mesh(new THREE.BoxGeometry(2.5,1.9,0.16), darkGold); s1.position.z=0.02; g.add(s1);
+  const s2=new THREE.Mesh(new THREE.BoxGeometry(2.38,1.78,0.20), goldMat); s2.position.z=0.03; g.add(s2);
+  const s3=new THREE.Mesh(new THREE.BoxGeometry(2.22,1.62,0.22), darkGold); s3.position.z=0.04; g.add(s3);
+  const mat=new THREE.Mesh(new THREE.BoxGeometry(2.14,1.54,0.24), matMat); mat.position.z=0.06; g.add(mat);
   // Decori agli angoli
   [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sy])=>{
-    const o=new THREE.Mesh(new THREE.SphereGeometry(0.1,14,10), goldMat); o.position.set(sx*1.32,sy*1.02,0.08); o.scale.z=.7; g.add(o);
+    const o=new THREE.Mesh(new THREE.SphereGeometry(0.1,14,10), goldMat); o.position.set(sx*1.32,sy*1.02,0.16); o.scale.z=.7; g.add(o);
   });
   // Tela
   const tex = new THREE.CanvasTexture(placeholderCanvas(i));
   const pic = new THREE.Mesh(new THREE.PlaneGeometry(1.86,1.3), new THREE.MeshBasicMaterial({map:tex}));
-  pic.position.z=0.13; pic.userData.idx=i; g.add(pic); clickables.push(pic);
+  pic.position.z=0.20; pic.userData.idx=i; g.add(pic); clickables.push(pic);
   if(ART[i].img){ new THREE.TextureLoader().load(ART[i].img, t=>{ pic.material.map=t; pic.material.needsUpdate=true; }); }
   // Targhetta sotto la cornice
   const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.31), new THREE.MeshBasicMaterial({map:label(i+1)}));
@@ -188,24 +202,79 @@ let k=0;
 [-3.5,3.5].forEach(z=>addFrame(k++, -W/2+0.07, z,  Math.PI/2));
 [-3.5,3.5].forEach(z=>addFrame(k++,  W/2-0.07, z, -Math.PI/2));
 
-/* ---------- Personaggio (segnaposto) ----------
-   Quando avrai sprite o modello 3D, basterà sostituire il contenuto di buildPlayer(). */
-const player = new THREE.Group();
-let legL, legR, armL, armR;
-function buildPlayer(){
+/* ---------- Personaggi ---------- */
+function buildPlaceholder(ch,c){
   const skin=new THREE.MeshStandardMaterial({color:0xe3b894,roughness:.8});
-  const coat=new THREE.MeshStandardMaterial({color:0x2f4a6b,roughness:.7});
-  const pants=new THREE.MeshStandardMaterial({color:0x2a2a33,roughness:.8});
-  const body=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.7,0.3),coat); body.position.y=1.15; player.add(body);
-  const head=new THREE.Mesh(new THREE.SphereGeometry(0.2,16,12),skin); head.position.y=1.7; player.add(head);
-  const hair=new THREE.Mesh(new THREE.SphereGeometry(0.21,16,12,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0x3a2a1c})); hair.position.y=1.72; player.add(hair);
-  function limb(x,y,mat,w,h){const g=new THREE.Group(); g.position.set(x,y,0); const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),mat); m.position.y=-h/2; g.add(m); player.add(g); return g;}
-  legL=limb(-0.14,0.8,pants,0.2,0.8); legR=limb(0.14,0.8,pants,0.2,0.8);
-  armL=limb(-0.4,1.45,coat,0.16,0.65); armR=limb(0.4,1.45,coat,0.16,0.65);
+  const coat=new THREE.MeshStandardMaterial({color:c.coat,roughness:.7});
+  const pants=new THREE.MeshStandardMaterial({color:c.pants,roughness:.8});
+  const hairM=new THREE.MeshStandardMaterial({color:c.hair});
+  const I=ch.inner;
+  const body=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.7,0.3),coat); body.position.y=1.15; I.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.2,16,12),skin); head.position.y=1.7; I.add(head);
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(0.21,16,12,0,Math.PI*2,0,Math.PI/2),hairM); hair.position.y=1.72; I.add(hair);
+  if(c.hat){ const hat=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.2,0.3,16),hairM); hat.position.y=1.95; I.add(hat); const br=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.03,20),hairM); br.position.y=1.82; I.add(br); }
+  function limb(x,y,mat,w,h){const g=new THREE.Group(); g.position.set(x,y,0); const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),mat); m.position.y=-h/2; g.add(m); I.add(g); return g;}
+  ch.parts={legL:limb(-0.14,0.8,pants,0.2,0.8),legR:limb(0.14,0.8,pants,0.2,0.8),armL:limb(-0.4,1.45,coat,0.16,0.65),armR:limb(0.4,1.45,coat,0.16,0.65)};
 }
-buildPlayer();
+function fitModel(obj,h){
+  const b=new THREE.Box3().setFromObject(obj), sz=new THREE.Vector3(); b.getSize(sz);
+  obj.scale.multiplyScalar(h/(sz.y||1));
+  const b2=new THREE.Box3().setFromObject(obj), c=new THREE.Vector3(); b2.getCenter(c);
+  obj.position.x-=c.x; obj.position.z-=c.z; obj.position.y-=b2.min.y;
+}
+function loadModel(ch,cfg){
+  const ext=cfg.file.split("?")[0].split(".").pop().toLowerCase();
+  const fail=e=>console.warn("Impossibile caricare "+cfg.file,e);
+  if(ext==="glb"||ext==="gltf"){
+    if(!THREE.GLTFLoader){ fail("GLTFLoader non caricato"); return; }
+    new THREE.GLTFLoader().load(cfg.file, gltf=>{
+      const obj=gltf.scene; fitModel(obj,cfg.height||1.7);
+      const holder=new THREE.Group(); holder.rotation.y=(cfg.turn||0)*Math.PI/180; holder.add(obj);
+      ch.inner.clear(); ch.parts=null; ch.inner.add(holder);
+      if(gltf.animations&&gltf.animations.length){
+        ch.mixer=new THREE.AnimationMixer(obj);
+        const clips=gltf.animations;
+        const w=clips.find(c=>/walk|cammin|run/i.test(c.name))||clips[0];
+        const i=clips.find(c=>c!==w&&/idle|stand|rest|attesa/i.test(c.name));
+        ch.walk=ch.mixer.clipAction(w); ch.idle=i?ch.mixer.clipAction(i):null;
+      }
+    }, undefined, fail);
+  } else {
+    new THREE.TextureLoader().load(cfg.file, t=>{
+      const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));
+      sp.scale.set((cfg.height||1.7)*t.image.width/t.image.height,cfg.height||1.7,1); sp.center.set(0.5,0);
+      ch.inner.clear(); ch.parts=null; ch.inner.add(sp);
+    }, undefined, fail);
+  }
+}
+function makeChar(cfg,colors){
+  const root=new THREE.Group(), inner=new THREE.Group(); root.add(inner);
+  const ch={root,inner,mixer:null,idle:null,walk:null,cur:null,parts:null,t:0};
+  buildPlaceholder(ch,colors);
+  if(cfg.file) loadModel(ch,cfg);
+  scene.add(root); return ch;
+}
+function animChar(ch,moving,dt){
+  ch.t+=moving?dt*9:0;
+  if(ch.mixer&&ch.walk){
+    ch.mixer.update(dt);
+    const want=moving?ch.walk:(ch.idle||ch.walk);
+    if(want!==ch.cur){ if(ch.cur) ch.cur.fadeOut(0.2); want.reset().fadeIn(0.2).play(); ch.cur=want; }
+    if(!ch.idle) ch.walk.paused=!moving;
+    ch.inner.position.y=0;
+  } else if(ch.parts){
+    const sw=moving?Math.sin(ch.t)*0.7:0, P=ch.parts;
+    P.legL.rotation.x=sw; P.legR.rotation.x=-sw; P.armL.rotation.x=-sw*.8; P.armR.rotation.x=sw*.8;
+    ch.inner.position.y=moving?Math.abs(Math.sin(ch.t))*0.04:0;
+  } else {
+    ch.inner.position.y=moving?Math.abs(Math.sin(ch.t))*0.05:0;
+  }
+}
+const playerCh=makeChar(CHARACTERS.player,{coat:0x2f4a6b,pants:0x2a2a33,hair:0x3a2a1c});
+const followerCh=makeChar(CHARACTERS.follower,{coat:0x3b2a4a,pants:0x201c22,hair:0x1c1612,hat:true});
+const player=playerCh.root, follower=followerCh.root;
 player.position.set(0,0,3.5);
-scene.add(player);
+follower.position.set(-1.2,0,5.2);
 
 /* ---------- Input ---------- */
 const keys={}; let yaw=0, elev=0.35, locked=false, drag=false, moved=0, cardOpen=false;
@@ -304,7 +373,7 @@ const clock=new THREE.Clock();
 function resize(){ renderer.setSize(innerWidth,innerHeight,false); cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix(); }
 addEventListener("resize",resize); resize();
 
-let heading=0, walk=0;
+let heading=0; followerCh.h=0;
 const CAM_DIST=3.6, HEAD_Y=1.5;
 function frame(){
   const dt=Math.min(clock.getDelta(),0.05);
@@ -326,10 +395,29 @@ function frame(){
     }
   }
   player.rotation.y=heading;
-  walk+= moving? dt*9 : 0;
-  const sw=moving?Math.sin(walk)*0.7:0;
-  legL.rotation.x=sw; legR.rotation.x=-sw; armL.rotation.x=-sw*.8; armR.rotation.x=sw*.8;
-  player.position.y = moving? Math.abs(Math.sin(walk))*0.04 : 0;
+  animChar(playerCh,moving,dt);
+
+  // Layton segue a lato e un po' indietro, senza coprirti la visuale
+  {
+    const f=[-Math.sin(heading),-Math.cos(heading)], r=[Math.cos(heading),-Math.sin(heading)];
+    const tx=player.position.x-f[0]*1.5-r[0]*1.1, tz=player.position.z-f[1]*1.5-r[1]*1.1;
+    const dx=tx-follower.position.x, dz=tz-follower.position.z, dist=Math.hypot(dx,dz);
+    let fm=false;
+    if(!cardOpen && dist>0.3){
+      const sp=Math.min(dist*3,5)*dt, mx=dx/dist*sp, mz=dz/dist*sp;
+      const p=follower.position, nx=p.x+mx, nz=p.z+mz;
+      const inB=(x,z)=>Math.abs(x)<2.2&&Math.abs(z)<1.2;
+      if(Math.abs(nx)<W/2-0.8 && !inB(nx,p.z)) p.x=nx;
+      if(Math.abs(nz)<D/2-0.8 && !inB(p.x,nz)) p.z=nz;
+      fm=sp>0.02;
+      const target=Math.atan2(-dx,-dz); let d=target-followerCh.h; d=Math.atan2(Math.sin(d),Math.cos(d)); followerCh.h+=d*Math.min(1,dt*10);
+    } else {
+      const ax=player.position.x-follower.position.x, az=player.position.z-follower.position.z;
+      const target=Math.atan2(-ax,-az); let d=target-followerCh.h; d=Math.atan2(Math.sin(d),Math.cos(d)); followerCh.h+=d*Math.min(1,dt*4);
+    }
+    follower.rotation.y=followerCh.h;
+    animChar(followerCh,fm,dt);
+  }
 
   // Camera in terza persona, dietro al personaggio
   const hx=player.position.x, hy=HEAD_Y, hz=player.position.z;
