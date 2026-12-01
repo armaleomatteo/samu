@@ -708,5 +708,310 @@ function frame(){
 }
 frame();
 </script>
+<script>
+/* ===== EXTRA: camino, ghirlande, giorno/sera, suoni, enigma, Layton, giradischi, joystick ===== */
+(function(){
+"use strict";
+
+/* ===== TESTI: modificali come vuoi (\n va a capo, ogni voce è una "pagina") ===== */
+const T={
+  riddle:"Più ne togli,\npiù divento grande.\nChe cosa sono?",
+  answers:["buco","un buco","il buco"],
+  solved:"* Ma che enigma delizioso!\n* La risposta era: un buco.",
+  allSeen:"* Li hai visti tutti, ormai.\n* Un vero intenditore.",
+  doorOpen:"* Click!\n* Una porta si è aperta\n* in fondo alla sala.",
+  secret:["* Hai trovato la stanza segreta.","* Buon Natale!"],
+  mirror:{2:["* Di nuovo qui?\n* Non sono cambiato."],3:["* Sai,\n* mi piace guardarti."],
+          5:["* Hai notato?","* Il riflesso sbatte le palpebre\n* un attimo dopo di te."]},
+  layton:{
+    def:["* Ogni angolo di questo museo\n* nasconde un piccolo mistero.","* Un vero gentiluomo osserva\n* prima di toccare."],
+    tree:["* Le luci dell'albero\n* seguono un ordine preciso, sai?"],
+    fire:["* Il camino scoppietta.\n* Si sta bene qui, vero?"],
+    win:["* La neve cade piano.\n* Perfetta per pensare."],
+    screen:["* Attento al proiettore:\n* le ombre sullo schermo\n* sono le nostre."],
+    disc:["* Una buona melodia aiuta\n* a sciogliere ogni enigma."]
+  }
+};
+
+const ID={TREE:102,DOORC:103,DOORO:104,DISC:105,NOTE:106};
+const pos=player.position;
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function glowTex(rgb){
+  const c=document.createElement("canvas"); c.width=c.height=64; const x=c.getContext("2d");
+  const g=x.createRadialGradient(32,32,1,32,32,32); g.addColorStop(0,"rgba("+rgb+",1)"); g.addColorStop(1,"rgba("+rgb+",0)");
+  x.fillStyle=g; x.fillRect(0,0,64,64); return new THREE.CanvasTexture(c);
+}
+function box(w,h,d,mat,x,y,z,parent){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); (parent||scene).add(m); return m; }
+
+/* ===== Dialoghi (riusano il riquadro dello specchio) ===== */
+const MIR0=MIRROR_TEXT.slice();
+function setLines(a){ MIRROR_TEXT.length=0; a.forEach(s=>MIRROR_TEXT.push(s)); }
+function say(a){ if(dlgOpen||cardOpen) return; setLines(a); openMirror(); }
+const pending=[];
+
+/* ===== Camino ===== */
+const FX=-9.1, FZ=-D/2;
+const fire={};
+(function(){
+  const g=new THREE.Group(); g.position.set(FX,0,FZ);
+  const st=new THREE.MeshStandardMaterial({color:0x6b625a,roughness:1});
+  box(.5,2.2,.7,st,-1.25,1.1,.35,g); box(.5,2.2,.7,st,1.25,1.1,.35,g);
+  box(3.4,.25,.9,st,0,2.3,.4,g); box(2.4,3.6,.6,st,0,4.2,.3,g); box(3.2,.1,1.2,st,0,.05,.6,g);
+  box(2,1.9,.1,new THREE.MeshStandardMaterial({color:0x120a07,roughness:1}),0,1.05,.05,g);
+  const wood=new THREE.MeshStandardMaterial({color:0x3a2412,roughness:1});
+  [[.25,0],[.4,.25]].forEach(([y,r])=>{ const l=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,1.4,8),wood); l.rotation.z=Math.PI/2+r; l.position.set(0,y,.4); g.add(l); });
+  const ft=glowTex("255,150,50"); fire.sprites=[[-.35,.6,.35,1],[0,.8,.4,1.3],[.35,.55,.35,.9]].map(([x,y,z,s])=>{
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:ft,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+    sp.position.set(x,y,z); sp.userData.s=s; g.add(sp); return sp; });
+  // calze
+  [-1.1,-.45,.2].forEach((x,i)=>{
+    const c=[0xc0392b,0x2e8b57,0xc0392b][i];
+    box(.22,.5,.12,new THREE.MeshStandardMaterial({color:c,roughness:.9}),x,2.0,.92,g);
+    box(.28,.1,.14,new THREE.MeshStandardMaterial({color:0xf4f4f4,roughness:1}),x,2.22,.92,g);
+  });
+  scene.add(g);
+  fire.light=new THREE.PointLight(0xff7a2a,1.4,16); fire.light.position.set(FX,1.1,FZ+1.1); scene.add(fire.light);
+})();
+
+/* ===== Ghirlande con lucine ===== */
+const gl={p:[],c:[]};
+(function(){
+  const green=new THREE.MeshStandardMaterial({color:0x1f5a32,roughness:.9}), pal=[[1,.35,.3],[1,.85,.4],[.4,.8,1],[.5,1,.5]];
+  function swag(a,b,sag){
+    const m=a.clone().add(b).multiplyScalar(.5); m.y-=sag*2;
+    const c=new THREE.QuadraticBezierCurve3(a,m,b); scene.add(new THREE.Mesh(new THREE.TubeGeometry(c,20,.07,6),green));
+    for(let k=1;k<7;k++){ const p=c.getPoint(k/7); gl.p.push(p.x,p.y-.02,p.z); gl.c.push(...pal[(gl.p.length/3)%4]); }
+  }
+  const y=5.55, V=(x,z)=>new THREE.Vector3(x,y,z);
+  for(let i=0;i<6;i++){ const a=-14+i*4.667,b=a+4.667; swag(V(-W/2+.25,a),V(-W/2+.25,b),.45); swag(V(W/2-.25,a),V(W/2-.25,b),.45); }
+  for(let i=0;i<8;i++){ const a=-19+i*4.75,b=a+4.75; swag(V(a,D/2-.25),V(b,D/2-.25),.45); swag(V(a,-D/2+.25),V(b,-D/2+.25),.35); }
+  const geo=new THREE.BufferGeometry(); gl.pa=new THREE.BufferAttribute(new Float32Array(gl.p),3); gl.ca=new THREE.BufferAttribute(new Float32Array(gl.c),3);
+  gl.base=Float32Array.from(gl.c); geo.setAttribute("position",gl.pa); geo.setAttribute("color",gl.ca);
+  const pts=new THREE.Points(geo,new THREE.PointsMaterial({size:.24,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  pts.frustumCulled=false; scene.add(pts);
+})();
+
+/* ===== Giorno/sera: velo sul cielo, aurora, lampione ===== */
+const day={};
+(function(){
+  day.veil=new THREE.Mesh(new THREE.PlaneGeometry(300,128),new THREE.MeshBasicMaterial({color:0x070b22,transparent:true,opacity:0,depthWrite:false}));
+  day.veil.position.set(0,35.6,-99.6); scene.add(day.veil);
+  const c=document.createElement("canvas"); c.width=512; c.height=128; const x=c.getContext("2d");
+  for(let i=0;i<512;i+=2){
+    const h=40+Math.sin(i*.03)*25+Math.sin(i*.11)*10, g=x.createLinearGradient(0,128-h-30,0,128);
+    g.addColorStop(0,"rgba(80,255,170,0)"); g.addColorStop(.5,"rgba(80,255,170,.55)"); g.addColorStop(1,"rgba(120,120,255,0)");
+    x.fillStyle=g; x.fillRect(i,128-h-30,2,h+30);
+  }
+  day.aur=new THREE.Mesh(new THREE.PlaneGeometry(150,36),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));
+  day.aur.position.set(0,30,-99.3); scene.add(day.aur);
+  // lampione fuori dalla finestra
+  const lz=-D/2-6, dark=new THREE.MeshStandardMaterial({color:0x222222,roughness:.6});
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.08,3.4,8),dark); pole.position.set(5,1.35,lz); scene.add(pole);
+  day.bulb=new THREE.Mesh(new THREE.SphereGeometry(.2,12,10),new THREE.MeshBasicMaterial({color:0xffe0a0})); day.bulb.position.set(5,3.2,lz); scene.add(day.bulb);
+  day.glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex("255,200,120"),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  day.glow.scale.set(3.5,3.5,1); day.glow.position.copy(day.bulb.position); scene.add(day.glow);
+  day.lamp=new THREE.PointLight(0xffc880,0,18); day.lamp.position.set(5,3.2,lz+.6); scene.add(day.lamp);
+  day.snow=[]; scene.traverse(o=>{ if(o.isMesh&&o.material&&o.material.color&&o.material.color.getHex()===0xc9d8ee&&!day.snow.includes(o.material)) day.snow.push(o.material); });
+  day.hemi=scene.children.find(o=>o.isHemisphereLight);
+  day.cDay=new THREE.Color(0xc9d8ee); day.cNight=new THREE.Color(0x3a4a6a);
+})();
+
+/* ===== Suoni ambientali (separati dalla colonna sonora) ===== */
+let ax=null, NB=null, windOut=null, ambOn=true;
+function initAudio(){
+  if(ax){ ax.resume&&ax.resume(); return; }
+  try{ ax=new (window.AudioContext||window.webkitAudioContext)(); }catch(_){ return; }
+  const n=ax.sampleRate*2; NB=ax.createBuffer(1,n,ax.sampleRate); const d=NB.getChannelData(0); for(let i=0;i<n;i++) d[i]=Math.random()*2-1;
+  const s=ax.createBufferSource(); s.buffer=NB; s.loop=true;
+  const bp=ax.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=350; bp.Q.value=.5;
+  const wg=ax.createGain(); wg.gain.value=.03; windOut=ax.createGain(); windOut.gain.value=ambOn?1:0;
+  const lfo=ax.createOscillator(), lg=ax.createGain(); lfo.frequency.value=.12; lg.gain.value=.02; lfo.connect(lg); lg.connect(wg.gain);
+  s.connect(bp); bp.connect(wg); wg.connect(windOut); windOut.connect(ax.destination); s.start(); lfo.start();
+}
+function burst(freq,type,vol,dur){
+  if(!ax||!ambOn||!NB) return;
+  const s=ax.createBufferSource(); s.buffer=NB; const f=ax.createBiquadFilter(); f.type=type; f.frequency.value=freq;
+  const g=ax.createGain(), t=ax.currentTime; g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  s.connect(f); f.connect(g); g.connect(ax.destination); s.start(t,Math.random()*1.5); s.stop(t+dur);
+}
+addEventListener("pointerdown",initAudio); addEventListener("keydown",initAudio);
+const ambBtn=document.createElement("button"); ambBtn.className="box"; ambBtn.id="amb"; ambBtn.textContent="Ambiente: on";
+document.getElementById("audiobar").prepend(ambBtn);
+ambBtn.onclick=()=>{ ambOn=!ambOn; ambBtn.textContent="Ambiente: "+(ambOn?"on":"off"); if(windOut) windOut.gain.value=ambOn?1:0; };
+
+/* ===== Albero cliccabile ===== */
+let treeOn=true; const treeLight=scene.children.find(o=>o.isPointLight&&o.position.x===2.8&&o.position.y===3);
+const black=new THREE.Color(0x000000);
+{ const h=new THREE.Mesh(new THREE.ConeGeometry(2.1,5,12),new THREE.MeshBasicMaterial({visible:false})); h.position.set(0,2.9,0); h.userData.idx=ID.TREE; scene.add(h); clickables.push(h); }
+function toggleTree(){
+  treeOn=!treeOn; twinkle.forEach(w=>{ if(!w.b0) w.b0=w.base.clone(); w.base.copy(treeOn?w.b0:black); });
+  if(treeLight) treeLight.intensity=treeOn?.9:.1; burst(1800,"bandpass",.1,.06);
+}
+
+/* ===== Giradischi ===== */
+const TX=18.6, TZ=-7; let disc;
+(function(){
+  const g=new THREE.Group(); g.position.set(TX,0,TZ);
+  const wood=new THREE.MeshStandardMaterial({color:0x4a3220,roughness:.6});
+  const body=box(1.4,.9,1,wood,0,.45,0,g); box(1.3,.08,.9,new THREE.MeshStandardMaterial({color:0x1c1816,roughness:.4}),0,.94,0,g);
+  disc=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,.02,32),new THREE.MeshStandardMaterial({color:0x0a0a0a,roughness:.3}));
+  disc.position.set(0,1.0,0); g.add(disc);
+  const lab=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.025,20),new THREE.MeshStandardMaterial({color:0xc0392b})); lab.position.y=.002; disc.add(lab);
+  box(.7,.03,.04,new THREE.MeshStandardMaterial({color:0xcccccc,metalness:.8,roughness:.3}),.2,1.05,-.3,g).rotation.y=.6;
+  body.userData.idx=ID.DISC; clickables.push(body); scene.add(g);
+})();
+function playDisc(){ if(!musicOn) musicBtn.onclick(); else nextBtn.onclick(); }
+
+/* ===== Enigma, biglietto e porta segreta ===== */
+const seen=new Set(); let solved=false, noteFound=false, doorOpen=false;
+const hud=document.createElement("div"); hud.className="box";
+hud.style.cssText="left:50%;top:16px;transform:translateX(-50%);padding:6px 12px;font-size:14px";
+document.body.appendChild(hud);
+function upd(){ hud.textContent="Quadri visti: "+seen.size+"/12"+(noteFound?" · Enigma: "+(solved?"risolto":"da risolvere"):""); }
+upd();
+
+const note=new THREE.Mesh(new THREE.PlaneGeometry(.6,.42),new THREE.MeshBasicMaterial({color:0xf4efe0}));
+note.rotation.x=-Math.PI/2; note.rotation.z=.4; note.position.set(BENCH_X-.1,.1,1.2); note.userData.idx=ID.NOTE; scene.add(note); clickables.push(note);
+
+function doorTex(open){
+  const c=document.createElement("canvas"); c.width=220; c.height=330; const x=c.getContext("2d");
+  if(!open){
+    x.fillStyle="#5a3a22"; x.fillRect(0,0,220,330); x.strokeStyle="#2b1a0e"; x.lineWidth=6; x.strokeRect(14,14,192,302);
+    x.strokeRect(34,34,152,110); x.strokeRect(34,170,152,126); x.fillStyle="#d9b46a"; x.beginPath(); x.arc(185,175,9,0,7); x.fill();
+  } else {
+    const g=x.createRadialGradient(110,200,10,110,200,200); g.addColorStop(0,"#ffd98a"); g.addColorStop(1,"#2a1608");
+    x.fillStyle=g; x.fillRect(0,0,220,330); x.fillStyle="#7a4a22"; x.fillRect(50,210,120,70);
+    x.fillStyle="#d9b46a"; x.fillRect(50,205,120,14); x.fillRect(100,225,20,24);
+  }
+  return new THREE.CanvasTexture(c);
+}
+const door=new THREE.Mesh(new THREE.PlaneGeometry(2.2,3.3),new THREE.MeshBasicMaterial({map:doorTex(false)}));
+door.position.set(7.5,1.65,D/2-.05); door.rotation.y=Math.PI; door.userData.idx=ID.DOORC; scene.add(door); clickables.push(door);
+function checkDoor(){
+  if(doorOpen||seen.size<12||!solved) return;
+  doorOpen=true; door.material.map=doorTex(true); door.material.needsUpdate=true; door.userData.idx=ID.DOORO;
+  const l=new THREE.PointLight(0xffc070,.8,10); l.position.set(7.5,2,D/2-1.5); scene.add(l);
+  pending.push([T.doorOpen]);
+}
+const _oc=openCard; openCard=function(i){ _oc(i); const n=seen.size; seen.add(i); upd();
+  if(seen.size===12&&n<12) pending.push([T.allSeen]); checkDoor(); };
+
+const rd=document.createElement("div"); rd.className="box";
+rd.style.cssText="left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,90vw);padding:20px 24px;display:none;z-index:5";
+const bs="font:inherit;padding:6px 14px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer;margin-right:8px";
+rd.innerHTML='<h2 style="margin:0 0 8px;font-weight:normal;color:var(--accent)">Un biglietto…</h2><p id="rq" style="white-space:pre-wrap;margin:0 0 12px"></p>'+
+ '<input id="ra" autocomplete="off" style="font:inherit;padding:6px;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:4px;margin-right:8px;width:50%">'+
+ '<button id="rg" style="'+bs+'">Rispondi</button><button id="rc" style="'+bs+'">Chiudi</button><p id="rm" style="margin:10px 0 0"></p>';
+document.body.appendChild(rd);
+const ra=rd.querySelector("#ra"), rm=rd.querySelector("#rm");
+ra.addEventListener("keydown",e=>{ e.stopPropagation(); if(e.code==="Enter") answer(); if(e.code==="Escape") closeRiddle(); });
+rd.querySelector("#rg").onclick=answer; rd.querySelector("#rc").onclick=closeRiddle;
+function openRiddle(){
+  noteFound=true; upd(); rd.querySelector("#rq").textContent=T.riddle; rm.textContent=solved?"Hai già risolto questo enigma.":""; ra.value="";
+  rd.style.display="block"; cardOpen=true; if(document.pointerLockElement) document.exitPointerLock(); setTimeout(()=>ra.focus(),50);
+}
+function closeRiddle(){ rd.style.display="none"; cardOpen=false; ra.blur(); }
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z ]/g,"").trim();
+function answer(){
+  if(solved) return;
+  if(T.answers.map(norm).includes(norm(ra.value))){ solved=true; upd(); closeRiddle(); pending.push([T.solved]); checkDoor(); }
+  else rm.textContent="Non è questa. Riprova!";
+}
+
+/* ===== Attivazione: oggetti nuovi + specchio ===== */
+let mirrorN=0; const _act=activate;
+activate=function(i){
+  if(i===MIRROR_ID){ mirrorN++; setLines(T.mirror[mirrorN]||MIR0); openMirror(); }
+  else if(i===ID.TREE) toggleTree();
+  else if(i===ID.DISC) playDisc();
+  else if(i===ID.NOTE) openRiddle();
+  else if(i===ID.DOORC){
+    const m=[]; if(seen.size<12) m.push("leggere ancora "+(12-seen.size)+" quadri"); if(!solved) m.push("risolvere un enigma");
+    say(["* La porta è chiusa a chiave.\n* Forse devi "+m.join(" e ")+".",...(solved?[]:["* Hai guardato sotto la panchina?"])]);
+  }
+  else if(i===ID.DOORO) say(T.secret);
+  else _act(i);
+};
+
+/* ===== Dialoghi con Layton (tasto E) ===== */
+const zones=[["tree",0,0],["fire",FX,-D/2+1],["win",0,-D/2+1],["screen",W/2-1,0],["disc",TX,TZ]];
+function talk(){
+  if(dlgOpen){ advanceDialog(); return; }
+  if(cardOpen) return;
+  if(pos.distanceTo(follower.position)>4){ setStatus("talk","Avvicinati a Layton e premi E"); setTimeout(()=>setStatus("talk",null),2000); return; }
+  let best=null,bd=7; zones.forEach(([k,x,z])=>{ const d=Math.hypot(pos.x-x,pos.z-z); if(d<bd){bd=d;best=k;} });
+  say(T.layton[best]||T.layton.def);
+}
+addEventListener("keydown",e=>{ if(e.code==="KeyE") talk(); else if(dlgOpen&&(e.code==="Space"||e.code==="Enter")) advanceDialog(); else if(e.code==="Escape") closeRiddle(); });
+
+/* ===== Collisioni dei nuovi oggetti ===== */
+const _bl=blocked;
+blocked=function(x,z){ return _bl(x,z)||(Math.abs(x-TX)<1&&Math.abs(z-TZ)<.9)||(Math.abs(x-FX)<1.9&&z<-D/2+1.6); };
+
+/* ===== Bussola, aiuto, mobile ===== */
+const cmp=document.createElement("div"); cmp.className="box";
+cmp.style.cssText="right:16px;bottom:16px;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px";
+cmp.innerHTML='<div id="cn" style="text-align:center;line-height:1.1"><div style="color:var(--accent)">▲</div><div style="font-size:10px">finestra</div></div>';
+document.body.appendChild(cmp); const cn=cmp.querySelector("#cn");
+document.getElementById("help").textContent+=" Premi E vicino a Layton per parlargli. Clicca albero e giradischi. Cerca sotto la panchina!";
+
+if(matchMedia("(pointer:coarse)").matches){
+  const s=document.createElement("style"); s.textContent="#pad{display:none!important}"; document.head.appendChild(s);
+  const st=document.createElement("div"), kn=document.createElement("div");
+  st.style.cssText="position:fixed;left:calc(20px + env(safe-area-inset-left,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;border:2px solid var(--line);background:var(--panel);opacity:.8;touch-action:none";
+  kn.style.cssText="position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:var(--accent);pointer-events:none";
+  st.appendChild(kn); document.body.appendChild(st);
+  function mv(e){
+    const r=st.getBoundingClientRect(), lim=r.width/2; let dx=e.clientX-(r.left+lim), dy=e.clientY-(r.top+lim), m=Math.hypot(dx,dy);
+    if(m>lim){dx*=lim/m;dy*=lim/m;} kn.style.transform="translate("+dx+"px,"+dy+"px)";
+    keys.ArrowLeft=dx<-lim*.3; keys.ArrowRight=dx>lim*.3; keys.ArrowUp=dy<-lim*.3; keys.ArrowDown=dy>lim*.3;
+  }
+  function rs(){ kn.style.transform=""; keys.ArrowLeft=keys.ArrowRight=keys.ArrowUp=keys.ArrowDown=false; }
+  st.addEventListener("pointerdown",e=>{ e.preventDefault(); st.setPointerCapture(e.pointerId); mv(e); });
+  st.addEventListener("pointermove",e=>{ if(st.hasPointerCapture(e.pointerId)) mv(e); });
+  st.addEventListener("pointerup",rs); st.addEventListener("pointercancel",rs);
+  const tb=document.createElement("button"); tb.className="box"; tb.textContent="Parla"; tb.style.cssText="right:16px;bottom:88px;padding:12px 16px;font:inherit;cursor:pointer";
+  tb.addEventListener("pointerdown",e=>{ e.preventDefault(); e.stopPropagation(); initAudio(); talk(); }); document.body.appendChild(tb);
+}
+
+/* ===== Ciclo ===== */
+let last=performance.now()/1000, lx=pos.x, lz=pos.z, stepT=0, crackT=0;
+function loop(){
+  const now=performance.now()/1000, dt=Math.min(now-last,.05); last=now;
+  // fuoco
+  fire.sprites.forEach((s,i)=>{ const f=1+.25*Math.sin(now*9+i*2)+.15*Math.sin(now*17+i); s.scale.set(.9*s.userData.s*f,1.2*s.userData.s*f,1); });
+  fire.light.intensity=1.2+.35*Math.sin(now*11)+.25*Math.sin(now*23+1);
+  // lucine ghirlande
+  const ca=gl.ca.array, b=gl.base;
+  for(let i=0;i<b.length/3;i++){ const k=.45+.55*(.5+.5*Math.sin(now*2.5+i*1.7)); ca[i*3]=b[i*3]*k; ca[i*3+1]=b[i*3+1]*k; ca[i*3+2]=b[i*3+2]*k; }
+  gl.ca.needsUpdate=true;
+  // giorno/sera (periodo 150 s)
+  const n=.5-.5*Math.cos((now/150+.15)*Math.PI*2);
+  day.veil.material.opacity=.6*n;
+  day.aur.material.opacity=clamp((n-.55)*2.2,0,1)*(.45+.15*Math.sin(now*.7)); day.aur.position.x=Math.sin(now*.08)*10;
+  const lamp=clamp((n-.25)*2,0,1); day.lamp.intensity=lamp*1.1; day.glow.material.opacity=lamp; day.bulb.material.color.setHex(lamp>.1?0xffe0a0:0x666050);
+  day.snow.forEach(m=>m.color.copy(day.cDay).lerp(day.cNight,n*.8));
+  if(day.hemi) day.hemi.intensity=.8-.25*n;
+  // giradischi
+  if(musicOn) disc.rotation.y+=dt*3;
+  // passi e scoppiettio
+  const mv=Math.hypot(pos.x-lx,pos.z-lz)>.002; lx=pos.x; lz=pos.z;
+  if(mv&&!cardOpen){ stepT-=dt; if(stepT<=0){ burst(240,"lowpass",.16,.09); stepT=.36; } } else stepT=0;
+  if(now>crackT){ const pr=clamp(1-Math.hypot(pos.x-FX,pos.z-FZ)/24,.15,1); burst(2500,"highpass",.06*pr,.04); crackT=now+.15+Math.random()*1.2; }
+  // bussola e dialoghi in coda
+  cn.style.transform="rotate("+yaw+"rad)";
+  if(pending.length&&!cardOpen&&!dlgOpen) say(pending.shift());
+  // suggerimenti sui nuovi oggetti
+  if(!cardOpen&&!dlgOpen){
+    const h=hit(null,true), tx={102:"Clicca per accendere/spegnere le luci",103:"Porta chiusa",104:"Clicca per entrare",105:"Clicca per cambiare traccia",106:"Clicca per leggere il biglietto"}[h];
+    if(tx){ tip.textContent=tx; tip.style.display="block"; }
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+})();
+
+</script>
 </body>
 </html>
