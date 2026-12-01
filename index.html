@@ -89,7 +89,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1a1612);
 const cam = new THREE.PerspectiveCamera(65, 1, 0.3, 80);
 
-const W=24, D=18, H=5;
+const W=30, D=24, H=5;
 
 /* ---------- Stanza ---------- */
 const room = new THREE.Mesh(new THREE.BoxGeometry(W,H,D), new THREE.MeshStandardMaterial({color:0xe6dcc8, side:THREE.BackSide, roughness:1}));
@@ -450,5 +450,6 @@ function frame(){
 }
 frame();
 </script>
+<script src="museo-extra.js"></script>
 </body>
 </html>
