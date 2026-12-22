@@ -16,8 +16,21 @@ const PHOTOS=[
   {file:"img/quadro10.jpg", title:"Due curiosi",          text:"Una foto scattata al buio."}
 ];
 
-// spazio massimo occupato dalla foto dentro la cornice (in metri)
-const BOX_W=2.0, BOX_H=1.46, PLANE_W=1.86, PLANE_H=1.3;
+// misure massime della foto (in metri): ogni cornice si adatta alle proporzioni della sua foto
+const BOX_W=2.6, BOX_H=2.2, PLANE_W=1.86, PLANE_H=1.3;
+const SMALL={8:1.2};   // altezza massima ridotta: la voce 8 è il Quadro 9, la foto piccola
+
+// ridimensiona cornice, angoli e targhetta attorno a una foto di w x h metri
+function fitFrame(pic,w,h){
+  const outerW=w+.70, outerH=h+.70;
+  pic.parent.children.forEach(o=>{
+    const p=o.geometry.parameters;
+    if(o===pic) o.scale.set(w/PLANE_W,h/PLANE_H,1);
+    else if(o.geometry.type==="BoxGeometry") o.scale.set((w+.14+p.width-2.14)/p.width,(h+.14+p.height-1.54)/p.height,1);
+    else if(o.geometry.type==="SphereGeometry") o.position.set(Math.sign(o.position.x)*(outerW/2-.03),Math.sign(o.position.y)*(outerH/2-.03),o.position.z);
+    else o.position.y=-outerH/2-.37;   // targhetta
+  });
+}
 
 PHOTOS.forEach((p,i)=>{ if(ART[i]){ ART[i].img=p.file; ART[i].title=p.title; ART[i].text=p.text; } });
 
@@ -27,8 +40,9 @@ clickables.forEach(m=>{
   new THREE.TextureLoader().load(PHOTOS[i].file,t=>{
     t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     const a=t.image.width/t.image.height;           // la foto mantiene le sue proporzioni, senza stirarsi
-    let w=BOX_W, h=BOX_W/a; if(h>BOX_H){ h=BOX_H; w=BOX_H*a; }
-    m.material.map=t; m.material.needsUpdate=true; m.scale.set(w/PLANE_W,h/PLANE_H,1);
+    const maxH=SMALL[i]||BOX_H;
+    let w=BOX_W, h=w/a; if(h>maxH){ h=maxH; w=h*a; }
+    m.material.map=t; m.material.needsUpdate=true; fitFrame(m,w,h);
   },undefined,()=>setStatus(PHOTOS[i].file,"Non trovo "+PHOTOS[i].file));
 });
 })();
