@@ -29,6 +29,6 @@ clickables.forEach(m=>{
     const a=t.image.width/t.image.height;           // la foto mantiene le sue proporzioni, senza stirarsi
     let w=BOX_W, h=BOX_W/a; if(h>BOX_H){ h=BOX_H; w=BOX_H*a; }
     m.material.map=t; m.material.needsUpdate=true; m.scale.set(w/PLANE_W,h/PLANE_H,1);
-  },undefined,()=>console.warn("quadri.js: non trovo "+PHOTOS[i].file));
+  },undefined,()=>setStatus(PHOTOS[i].file,"Non trovo "+PHOTOS[i].file));
 });
 })();
