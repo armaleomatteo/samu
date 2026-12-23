@@ -919,25 +919,43 @@ const PX0=-8, PZ0=D/2-.45;
   const blk=new THREE.MeshStandardMaterial({color:0x17120f,roughness:.35,metalness:.2});
   const body=box(2.6,1.3,.7,blk,0,.65,0,g); box(2.7,.06,.8,blk,0,1.33,0,g); box(2.5,.08,.45,blk,0,.98,-.5,g);
   const wm=new THREE.MeshStandardMaterial({color:0xf5f1e6,roughness:.5}), bm=new THREE.MeshStandardMaterial({color:0x111111,roughness:.4});
-  for(let i=0;i<8;i++) box(.29,.05,.38,wm,-1.022+i*.292,1.04,-.5,g);
-  [0,1,3,4,5].forEach(i=>box(.17,.05,.24,bm,-.876+i*.292,1.08,-.44,g));
+  for(let i=0;i<29;i++){ const x=1.19-i*.085; box(.08,.05,.38,wm,x,1.04,-.5,g); if([0,1,3,4,5].includes(i%7)&&i<28) box(.048,.05,.23,bm,x-.0425,1.08,-.43,g); }
   box(1.2,.45,.5,new THREE.MeshStandardMaterial({color:0x4a3220,roughness:.6}),0,.23,-1.3,g);
-  body.userData.idx=ID.PIANO; clickables.push(body); scene.add(g);
+  body.userData.idx=ID.PIANO; clickables.push(body); g.scale.setScalar(1.35); scene.add(g);
+  new THREE.GLTFLoader().load("models/pianoforte.glb",gl=>{ const m=gl.scene; let b=new THREE.Box3().setFromObject(m); m.scale.multiplyScalar(2.7/Math.max(b.max.x-b.min.x,b.max.z-b.min.z));
+    b.setFromObject(m); const c=b.getCenter(new THREE.Vector3()); m.position.set(-c.x,-b.min.y,-c.z);
+    const h=new THREE.Group(); h.rotation.y=Math.PI; h.add(m); g.children.forEach(o=>o.visible=false); g.add(h); },undefined,()=>{});
 })();
-const N8=["C4","D4","E4","F4","G4","A4","B4","C5"], SOL=["Do","Re","Mi","Fa","Sol","La","Si","Do"], PK=["KeyA","KeyS","KeyD","KeyF","KeyG","KeyH","KeyJ","KeyK"];
-let pianoOpen=false; const pn=document.createElement("div"); pn.className="box";
-pn.style.cssText="left:50%;bottom:24px;transform:translateX(-50%);padding:14px 16px;display:none;z-index:5;text-align:center;width:max-content;max-width:94vw";
-const pRow=document.createElement("div"); pn.appendChild(pRow);
-const pBtn=N8.map((n,i)=>{ const b=document.createElement("button");
-  b.style.cssText="background:#f5f1e6;color:#222;width:44px;height:110px;margin:0 2px;border:1px solid #333;border-radius:0 0 6px 6px;font:inherit;font-size:13px;cursor:pointer;vertical-align:bottom;padding:0";
-  b.innerHTML="<b>"+PK[i].slice(3)+"</b><br>"+SOL[i]; b.addEventListener("pointerdown",e=>{ e.preventDefault(); pianoKey(i); }); pRow.appendChild(b); return b; });
-const pTxt=document.createElement("div"); pTxt.style.cssText="font-size:13px;margin:8px 0"; pTxt.textContent="Suona con i tasti A S D F G H J K, oppure tocca la tastiera."; pn.appendChild(pTxt);
+const PK=["KeyA","KeyW","KeyS","KeyE","KeyD","KeyF","KeyT","KeyG","KeyY","KeyH","KeyU","KeyJ","KeyK","KeyO","KeyL","KeyP","Semicolon","Quote"];
+const NOMI=["Do","Do♯/Re♭","Re","Re♯/Mi♭","Mi","Fa","Fa♯/Sol♭","Sol","Sol♯/La♭","La","La♯/Si♭","Si"];
+let pianoOpen=false, base=60; const pn=document.createElement("div"); pn.className="box";
+pn.style.cssText="left:50%;bottom:16px;transform:translateX(-50%);padding:12px;display:none;z-index:5;text-align:center;width:96vw;box-sizing:border-box";
+const sc=document.createElement("div"); sc.style.cssText="overflow-x:auto;padding-bottom:6px"; pn.appendChild(sc);
+const pRow=document.createElement("div"); pRow.style.cssText="position:relative;width:1248px;height:130px;margin:0 auto"; sc.appendChild(pRow);
+const pBtn={}; let white=0;
+for(let m=21;m<=108;m++){
+  const black=[1,3,6,8,10].includes(m%12), b=document.createElement("button");
+  b.title=NOMI[m%12]+" "+(Math.floor(m/12)-1);
+  b.dataset.c=black?"#111":"#f5f1e6";
+  b.style.cssText="position:absolute;top:0;padding:0;border:1px solid #333;border-radius:0 0 4px 4px;cursor:pointer;font:10px Georgia;background:"+b.dataset.c+";"+(black?"left:"+(white*24-8)+"px;width:16px;height:80px;z-index:1;color:#fff":"left:"+white*24+"px;width:24px;height:128px;color:#222;vertical-align:bottom");
+  if(!black){ white++; if(m%12===0) b.innerHTML="<br><br><br><br><br><br><br>Do"+(m/12-1); }
+  b.addEventListener("pointerdown",e=>{ e.preventDefault(); playNote(m); });
+  pBtn[m]=b; pRow.appendChild(b);
+}
+function playNote(m){
+  voice(440*Math.pow(2,(m-69)/12),[["triangle",1,.18,1.6],["sine",2,.06,1],["sine",3,.02,.6]]);
+  const b=pBtn[m]; if(!b) return; b.style.background="#d9a766"; setTimeout(()=>b.style.background=b.dataset.c,220);
+}
+function pianoKey(i){ playNote(base+i); }
+addEventListener("keydown",e=>{ if(!pianoOpen) return; if(e.code==="KeyZ") base=Math.max(24,base-12); if(e.code==="KeyX") base=Math.min(84,base+12); });
+const pTxt=document.createElement("div"); pTxt.style.cssText="font-size:13px;margin:8px 0"; pTxt.textContent="88 tasti. Tasti bianchi: A S D F G H J K L ; ’ · diesis e bemolle: W E T Y U O P · Z / X cambiano ottava. Puoi anche cliccare."; pn.appendChild(pTxt);
 const pbs="font:inherit;padding:6px 14px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer;margin:0 4px";
 const pMel=document.createElement("button"), pClose=document.createElement("button"); pMel.style.cssText=pClose.style.cssText=pbs; pMel.textContent="Suona la melodia"; pClose.textContent="Chiudi";
 pn.appendChild(pMel); pn.appendChild(pClose); document.body.appendChild(pn);
 function pianoKey(i){ toneP(N8[i]); pBtn[i].style.background="#d9a766"; setTimeout(()=>pBtn[i].style.background="#f5f1e6",220); }
-pMel.onclick=()=>seq("p",T.pianoMelody,150,n=>{ const i=N8.indexOf(n); if(i>=0) pianoKey(i); });
-function openPiano(){ pianoOpen=true; cardOpen=true; pn.style.display="block"; if(document.pointerLockElement) document.exitPointerLock(); initAudio(); }
+const SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+pMel.onclick=()=>seq("p",T.pianoMelody,150,n=>playNote(12*(+n.slice(-1)+1)+SEMI[n[0]]));
+function openPiano(){ pianoOpen=true; cardOpen=true; pn.style.display="block"; sc.scrollLeft=(pRow.offsetWidth-sc.clientWidth)/2; if(document.pointerLockElement) document.exitPointerLock(); initAudio(); }
 function closePiano(){ if(!pianoOpen) return; stopSeq("p"); pianoOpen=false; pn.style.display="none"; cardOpen=false; }
 pClose.onclick=closePiano;
 
@@ -1118,7 +1136,7 @@ addEventListener("keydown",e=>{ if(e.code==="Escape") closePiano(); });
 /* ===== Collisioni dei nuovi oggetti ===== */
 const _bl=blocked;
 blocked=function(x,z){ return _bl(x,z)||(Math.abs(x-TX)<1&&Math.abs(z-TZ)<.9)||(Math.abs(x-FX)<1.9&&z<-D/2+1.6)
-  ||(Math.abs(x-PX0)<1.7&&z>13)||(Math.abs(x+14.2)<.9&&z<-13.2)
+  ||(Math.abs(x-PX0)<2.1&&z>12)||(Math.abs(x+14.2)<.9&&z<-13.2)
   ||(room.open&&z>D/2&&(Math.hypot(x-9.7,z-20.4)<1.1||Math.hypot(x-RCX,z-19.1)<.8||(Math.abs(x-5)<.7&&Math.abs(z-19.2)<.8))); };
 
 /* ===== Bussola, aiuto, mobile ===== */
@@ -1332,6 +1350,127 @@ snows.forEach(o=>{ tileUV(o.geometry,6); load("neve_color",t=>{ o.material.map=t
 })();
 </script>
 <script>
+/* ===== ALBERO DI NATALE E FUOCO REALISTICI ===== */
+(function(){
+"use strict";
+const tree=scene.children.find(o=>o.isGroup&&o.children[0]&&o.children[0].geometry&&o.children[0].geometry.parameters&&o.children[0].geometry.parameters.radiusTop===.25);
+// rami di aghi veri al posto dei coni
+const c=document.createElement("canvas"); c.width=256; c.height=256; const x=c.getContext("2d");
+function twig(x0,y0,x1,y1,len){
+  x.strokeStyle="#4a3520"; x.lineWidth=3; x.beginPath(); x.moveTo(x0,y0); x.lineTo(x1,y1); x.stroke();
+  const a=Math.atan2(y1-y0,x1-x0);
+  for(let i=0;i<70;i++){ const f=i/70, px=x0+(x1-x0)*f, py=y0+(y1-y0)*f, an=a+(i%2?1:-1)*(.7+Math.random()*.5), l=len*(1-f*.4);
+    x.strokeStyle="hsl("+(130+Math.random()*30)+",45%,"+(16+Math.random()*22)+"%)"; x.lineWidth=2.2; x.beginPath(); x.moveTo(px,py); x.lineTo(px+Math.cos(an)*l,py+Math.sin(an)*l); x.stroke(); }
+}
+twig(128,250,128,8,34); [[210,-1],[160,-1],[110,-1],[210,1],[160,1],[110,1]].forEach(([y,d])=>twig(128,y,128+d*80,y-55,22));
+const mat=new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(c),alphaTest:.4,side:THREE.DoubleSide,roughness:.9,emissive:0x06160b});
+const geo=new THREE.PlaneGeometry(1,1); geo.translate(0,.5,0); geo.rotateX(Math.PI/2);   // il ramo parte dal tronco
+const N=900, inst=new THREE.InstancedMesh(geo,mat,N), d=new THREE.Object3D();
+for(let i=0;i<N;i++){
+  const f=1-Math.sqrt(1-i/N*.985), y=1+f*4.2, len=Math.max(.25,2.05*(1-f)+.12)*(.8+Math.random()*.35);
+  d.position.set(0,y+Math.random()*.12,0); d.rotation.set(.18+Math.random()*.3-f*.5,i*2.39996,0,"YXZ");
+  d.rotateZ((Math.random()-.5)*1.2); d.scale.set(len*.65,1,len); d.updateMatrix(); inst.setMatrixAt(i,d.matrix);
+}
+if(tree){
+  tree.children.forEach(o=>{ const g=o.geometry; if(g&&g.type==="ConeGeometry") o.visible=false; });
+  tree.add(inst);
+}
+
+// fuoco: fiamme animate con uno shader, braci e scintille
+const FX=-9.1, FZ=-D/2;
+scene.children.forEach(g=>{ if(g.isGroup&&g.position.x===FX) g.children.forEach(o=>{ if(o.isSprite) o.visible=false; }); });
+const U={t:{value:0}};
+const fm=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+  vertexShader:"varying vec2 v; varying float s; void main(){ v=uv; s=position.z*9.0+modelMatrix[3].x; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
+  fragmentShader:`uniform float t; varying vec2 v; varying float s;
+  float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+  float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+  void main(){ vec2 p=v; float q=n(vec2(p.x*5.0+s,p.y*4.0-t*3.2))*.65+n(vec2(p.x*11.0,p.y*9.0-t*5.5+s))*.35;
+    p.x+=(q-.5)*.35*p.y;
+    float shape=1.0-smoothstep(.12,.5,abs(p.x-.5)*(1.0+p.y*1.4));
+    float a=clamp(shape*(q*1.9-p.y*1.25+.15),0.0,1.0)*smoothstep(0.0,.12,v.y);
+    vec3 col=mix(vec3(.8,.12,0),vec3(1,.55,.05),smoothstep(.1,.55,a)); col=mix(col,vec3(1,.95,.6),smoothstep(.55,1.0,a));
+    gl_FragColor=vec4(col,a); }`});
+[[0,.42,1.5,1.5],[-.3,.5,.9,1.1],[.32,.46,.9,1.2],[.05,.58,1.1,1.0]].forEach(([px,pz,w,h])=>{
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),fm); m.position.set(FX+px,.15+h/2,FZ+pz); scene.add(m); });
+const ember=new THREE.MeshBasicMaterial({color:0xff5a10});
+for(let i=0;i<40;i++){ const e=new THREE.Mesh(new THREE.DodecahedronGeometry(.03+Math.random()*.04),ember); e.position.set(FX+(Math.random()-.5)*1.3,.13,FZ+.25+Math.random()*.5); scene.add(e); }
+const P=new Float32Array(60*3), sg=new THREE.BufferGeometry(); for(let i=0;i<60;i++){ P[i*3]=FX+(Math.random()-.5); P[i*3+1]=Math.random()*1.9; P[i*3+2]=FZ+.45; }
+sg.setAttribute("position",new THREE.BufferAttribute(P,3));
+scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffb040,size:.035,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})));
+const clk=new THREE.Clock();
+(function burn(){
+  const dt=Math.min(clk.getDelta(),.05); U.t.value=clk.elapsedTime; ember.color.setHSL(.05,1,.4+.12*Math.sin(clk.elapsedTime*5));
+  for(let i=0;i<60;i++){ P[i*3+1]+=(.4+(i%5)*.12)*dt; P[i*3]+=Math.sin(clk.elapsedTime*3+i)*.1*dt; if(P[i*3+1]>1.9){ P[i*3+1]=.3; P[i*3]=FX+(Math.random()-.5); } }
+  sg.attributes.position.needsUpdate=true; requestAnimationFrame(burn);
+})();
+})();
+</script>
+<script>
+/* ===== DECORAZIONI DI NATALE (cartella models/natale) ===== */
+(function(){
+"use strict";
+const loader=new THREE.GLTFLoader(), P=Math.PI;
+// carica un modello una volta, lo porta alla grandezza voluta (lato più lungo) con la base a y=0
+function model(name,size,use){
+  loader.load("models/natale/"+name+".glb",gl=>{
+    const m=gl.scene; let b=new THREE.Box3().setFromObject(m); const d=b.getSize(new THREE.Vector3());
+    m.scale.multiplyScalar(size/Math.max(d.x,d.y,d.z)); b.setFromObject(m);
+    const c=b.getCenter(new THREE.Vector3()); m.position.x-=c.x; m.position.z-=c.z; m.position.y-=b.min.y;
+    const g=new THREE.Group(); g.add(m); use(g);
+  },undefined,()=>setStatus(name,"Non trovo models/natale/"+name+".glb"));
+}
+// mette una copia in ogni punto [x,y,z,rotazione]
+function put(name,size,list,parent){
+  model(name,size,g=>list.forEach(([x,y,z,r])=>{ const c=g.clone(); c.position.set(x,y,z); c.rotation.y=r||0; (parent||scene).add(c); }));
+}
+const FX=-9.1, FZ=-D/2, E=W/2-.2, N=D/2-.2;
+// ghirlande sulle pareti, sul camino e sulla porta
+const gh=[[-17,2.4,-N,0],[17,2.4,-N,0],[-17,2.4,N,P],[17,2.4,N,P],[E,2.4,-6.4,-P/2],[E,2.4,6.4,-P/2]];
+[-9,-4.5,0,4.5,9].forEach(z=>gh.push([-E,2.4,z,P/2]));
+put("ghirlanda",1.2,gh);
+put("ghirlanda",1.4,[[FX,3,FZ+.72,0]]);
+put("ghirlanda",1.1,[[DW/2,1.7,-.14,P]],hinge);
+// camino: calze nuove al posto di quelle di prima
+scene.children.forEach(g=>{ if(g.isGroup&&g.position.x===FX) g.children.forEach(o=>{ const q=o.geometry&&o.geometry.parameters; if(q&&(q.width===.22||q.width===.28)) o.visible=false; }); });
+put("calza",.75,[[FX-1,1.45,FZ+.95],[FX,1.45,FZ+.95],[FX+1,1.45,FZ+.95]]);
+put("candela",.42,[[FX-1.45,2.43,FZ+.73],[FX+1.45,2.43,FZ+.73]]);
+put("biscotto",.32,[[FX-.7,2.43,FZ+.75],[FX+.7,2.43,FZ+.75]]);
+// pianoforte, panchina e stanza segreta
+put("casetta",.55,[[-8.7,1.84,D/2-.5,P]]);
+put("candela",.45,[[-6.8,1.84,D/2-.5]]);
+put("berretto",.42,[[11,.63,.7,.5]]);
+put("regalo_rosso",.6,[[5.3,.04,21.2,.4]]);
+put("casetta",.7,[[5,.04,16.4,.6]]);
+// regali veri sotto l'albero
+const tree=scene.children.find(o=>o.isGroup&&o.children[0]&&o.children[0].geometry&&o.children[0].geometry.parameters&&o.children[0].geometry.parameters.radiusTop===.25);
+if(!tree) return;
+tree.children.forEach(o=>{ if(o.isGroup) o.visible=false; });
+put("regalo_rosso",.65,[[1.5,.12,1.2,.4],[-1.8,.12,-1,.7]]);
+put("regalo_verde",.85,[[-1.4,.12,1.6,-.3],[.3,.12,-2,1.2]]);
+put("regalo_carta",.55,[[1.9,.12,-.8,.2],[.4,.12,2.05,.9]]);
+// abete vero: poi palline, dolci e lucine vengono appoggiati sui suoi rami
+loader.load("models/natale/abete.glb",gl=>{
+  const m=gl.scene; let b=new THREE.Box3().setFromObject(m); const d=b.getSize(new THREE.Vector3());
+  const k=Math.min(5.3/d.y,4.2/Math.max(d.x,d.z)); m.scale.multiplyScalar(k); b.setFromObject(m);
+  const c=b.getCenter(new THREE.Vector3()); m.position.set(-c.x,.1-b.min.y,-c.z); const top=.1+d.y*k;
+  tree.children.forEach(o=>{ const g=o.geometry; if(!g) return; const q=g.parameters||{};
+    if(o.isInstancedMesh||g.type==="ConeGeometry"||q.radiusTop===.25||q.radius===.09) o.visible=false;
+    if(g.type==="ExtrudeGeometry") o.position.y=top+.15; });
+  tree.add(m); tree.updateMatrixWorld(true);
+  const rc=new THREE.Raycaster(), from=new THREE.Vector3(), dir=new THREE.Vector3();
+  function spot(y,a){ from.set(Math.cos(a)*4,y,Math.sin(a)*4); dir.set(-Math.cos(a),0,-Math.sin(a)); rc.set(from,dir);
+    const h=rc.intersectObject(m,true)[0]; return h?h.point.addScaledVector(dir,-.06):null; }
+  function scatter(n,start){ const out=[]; for(let i=0;i<n;i++){ const a=start+i*2.39996, p=spot(1.2+(top-1.9)*(i+.5)/n,a); if(p) out.push([p.x,p.y-.12,p.z,P/2-a]); } return out; }
+  put("pallina_rossa",.27,scatter(13,0),tree);
+  put("pallina_argento",.27,scatter(12,1.3),tree);
+  put("bastoncino",.34,scatter(7,2.6),tree);
+  put("omino",.34,scatter(6,4),tree);
+  let i=0; tree.children.forEach(o=>{ if(o.geometry&&o.geometry.parameters&&o.geometry.parameters.radius===.055){ const p=spot(1+(top-1.4)*(i%80)/80,i*.9); if(p) o.position.copy(p); else o.visible=false; i++; } });
+},undefined,()=>setStatus("abete","Non trovo models/natale/abete.glb"));
+})();
+</script>
+<script>
 /* ===== ESTERNO (alberi, cielo, neve), TAPPETO e SCHERMATA INIZIALE ===== */
 (function(){
 const TL=new THREE.TextureLoader(), Z=-D/2, meshes=[], pines=[];
@@ -1343,7 +1482,7 @@ const sky=meshes.find(o=>o.geometry.parameters&&o.geometry.parameters.width===30
 TL.load("textures/cielo.jpg",t=>{ t.repeat.set(.4,.45); t.offset.set(.3,.4); t.minFilter=THREE.LinearFilter; sky.material.map=t; sky.material.needsUpdate=true; });
 
 // tappeto: textures/tappeto.jpg, ruotato se è verticale
-const rugM=find(14);
+const rugM=meshes.find(o=>o.geometry.parameters&&o.geometry.parameters.width===14&&o.geometry.parameters.height===8);
 TL.load("textures/tappeto.jpg",t=>{
   const im=t.image, c=document.createElement("canvas"); c.width=2048; c.height=1170; const x=c.getContext("2d");
   if(im.height>im.width){ x.translate(1024,585); x.rotate(Math.PI/2); x.drawImage(im,-585,-1024,1170,2048); } else x.drawImage(im,0,0,2048,1170);
