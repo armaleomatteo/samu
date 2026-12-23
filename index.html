@@ -581,7 +581,7 @@ let actx=null, synthTimer=null;
 const notes=[261.63,293.66,329.63,392,440,523.25,392,329.63];
 function tone(f){
   const o=actx.createOscillator(), g=actx.createGain(); o.type="sine"; o.frequency.value=f;
-  const t=actx.currentTime; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.05,t+0.08); g.gain.exponentialRampToValueAtTime(0.0001,t+2.6);
+  const t=actx.currentTime; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.05*(window.VOL?VOL.music:1)+0.0001,t+0.08); g.gain.exponentialRampToValueAtTime(0.0001,t+2.6);
   o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+2.7);
 }
 function startSynth(){
@@ -598,7 +598,7 @@ function playTrack(){
   stopAll();
   if(!TRACKS.length){ startSynth(); return; }
   const t=TRACKS[ti%TRACKS.length];
-  aud=new Audio(t.file); aud.volume=0.5;
+  aud=new Audio(t.file); aud.volume=0.5*(window.VOL?VOL.music:1);
   aud.onended=()=>{ ti=(ti+1)%TRACKS.length; if(musicOn) playTrack(); };
   aud.onerror=()=>{ aud=null; startSynth(); };
   aud.play().then(()=>{ musicBtn.textContent="♪ "+t.name; }).catch(()=>{ aud=null; startSynth(); });
@@ -617,7 +617,7 @@ function blip(){
   try{
     if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
     if(actx.state==="suspended") actx.resume();
-    const o=actx.createOscillator(), g=actx.createGain(); o.type="square"; o.frequency.value=470+Math.random()*60; g.gain.value=0.03;
+    const o=actx.createOscillator(), g=actx.createGain(); o.type="square"; o.frequency.value=470+Math.random()*60; g.gain.value=0.03*(window.VOL?VOL.fx:1);
     o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+0.05);
   }catch(_){}
 }
@@ -837,22 +837,24 @@ const day={};
 })();
 
 /* ===== Suoni ambientali (separati dalla colonna sonora) ===== */
-let ax=null, NB=null, windOut=null, ambOn=true;
+let bus=null, ax=null, NB=null, windOut=null, ambOn=true;
 function initAudio(){
   if(ax){ ax.resume&&ax.resume(); return; }
   try{ ax=new (window.AudioContext||window.webkitAudioContext)(); }catch(_){ return; }
+  bus=ax.createGain(); bus.gain.value=window.VOL?VOL.fx:1; bus.connect(ax.destination);
+  window.setFx=v=>bus.gain.value=v;
   const n=ax.sampleRate*2; NB=ax.createBuffer(1,n,ax.sampleRate); const d=NB.getChannelData(0); for(let i=0;i<n;i++) d[i]=Math.random()*2-1;
   const s=ax.createBufferSource(); s.buffer=NB; s.loop=true;
   const bp=ax.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=350; bp.Q.value=.5;
   const wg=ax.createGain(); wg.gain.value=.03; windOut=ax.createGain(); windOut.gain.value=ambOn?1:0;
   const lfo=ax.createOscillator(), lg=ax.createGain(); lfo.frequency.value=.12; lg.gain.value=.02; lfo.connect(lg); lg.connect(wg.gain);
-  s.connect(bp); bp.connect(wg); wg.connect(windOut); windOut.connect(ax.destination); s.start(); lfo.start();
+  s.connect(bp); bp.connect(wg); wg.connect(windOut); windOut.connect(bus); s.start(); lfo.start();
 }
 function burst(freq,type,vol,dur){
   if(!ax||!ambOn||!NB) return;
   const s=ax.createBufferSource(); s.buffer=NB; const f=ax.createBiquadFilter(); f.type=type; f.frequency.value=freq;
   const g=ax.createGain(), t=ax.currentTime; g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-  s.connect(f); f.connect(g); g.connect(ax.destination); s.start(t,Math.random()*1.5); s.stop(t+dur);
+  s.connect(f); f.connect(g); g.connect(bus); s.start(t,Math.random()*1.5); s.stop(t+dur);
 }
 addEventListener("pointerdown",initAudio); addEventListener("keydown",initAudio);
 const ambBtn=document.createElement("button"); ambBtn.className="box"; ambBtn.id="amb"; ambBtn.textContent="Ambiente: on";
@@ -907,7 +909,7 @@ function stopSeq(key){ sq[key]=(sq[key]||0)+1; }
 function voice(f,parts){
   initAudio(); if(!ax) return; const t=ax.currentTime;
   parts.forEach(([ty,m,v,d])=>{ const o=ax.createOscillator(), g=ax.createGain(); o.type=ty; o.frequency.value=f*m;
-    g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.0001,t+d); o.connect(g); g.connect(ax.destination); o.start(t); o.stop(t+d+.1); });
+    g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.0001,t+d); o.connect(g); g.connect(bus); o.start(t); o.stop(t+d+.1); });
 }
 const toneP=n=>voice(NF[n],[["triangle",1,.18,1.3],["sine",2,.06,.8]]);
 const toneB=n=>voice(NF[n],[["sine",1,.14,2],["sine",2.76,.03,.8]]);
@@ -952,7 +954,6 @@ const pTxt=document.createElement("div"); pTxt.style.cssText="font-size:13px;mar
 const pbs="font:inherit;padding:6px 14px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer;margin:0 4px";
 const pMel=document.createElement("button"), pClose=document.createElement("button"); pMel.style.cssText=pClose.style.cssText=pbs; pMel.textContent="Suona la melodia"; pClose.textContent="Chiudi";
 pn.appendChild(pMel); pn.appendChild(pClose); document.body.appendChild(pn);
-function pianoKey(i){ toneP(N8[i]); pBtn[i].style.background="#d9a766"; setTimeout(()=>pBtn[i].style.background="#f5f1e6",220); }
 const SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 pMel.onclick=()=>seq("p",T.pianoMelody,150,n=>playNote(12*(+n.slice(-1)+1)+SEMI[n[0]]));
 function openPiano(){ pianoOpen=true; cardOpen=true; pn.style.display="block"; sc.scrollLeft=(pRow.offsetWidth-sc.clientWidth)/2; if(document.pointerLockElement) document.exitPointerLock(); initAudio(); }
@@ -1539,6 +1540,143 @@ const wait=setInterval(()=>{
     document.getElementById("load").textContent="Tutto pronto!"; play.disabled=false; play.style.opacity=1; },100);
 },200);
 play.onclick=()=>{ document.getElementById("intro").remove(); cardOpen=false; play.blur(); };
+})();
+</script>
+<script>
+/* ===== DIARIO, ENIGMI DEI QUADRI, MENU DI PAUSA ===== */
+(function(){
+"use strict";
+const store={get(k,d){ try{ const v=localStorage.getItem("museo:"+k); return v?JSON.parse(v):d; }catch(_){ return d; } },
+  set(k,v){ try{ localStorage.setItem("museo:"+k,JSON.stringify(v)); return true; }catch(_){ return false; } }};
+const css=document.createElement("style");
+css.textContent=".win{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,92vw);max-height:88vh;overflow:auto;box-sizing:border-box;padding:20px 24px;z-index:40}.win h2{margin:0 0 10px;font-weight:normal;color:var(--accent)}.win button,.win input,.win textarea,.win select,#enigma{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 12px;margin:4px 4px 4px 0}.win button,#enigma{cursor:pointer}.win textarea,.win input[type=text],.win input[type=password]{width:100%;box-sizing:border-box}.win p{white-space:pre-wrap}";
+document.head.appendChild(css);
+let win=null, before=false;
+function el(tag,text,parent){ const e=document.createElement(tag); if(text!=null) e.textContent=text; if(parent) parent.appendChild(e); return e; }
+function button(text,parent,fn){ const b=el("button",text,parent); b.onclick=fn; return b; }
+function close(){ if(!win) return; win.remove(); win=null; cardOpen=before; }
+function open(title){
+  close(); before=cardOpen; cardOpen=true; if(document.pointerLockElement) document.exitPointerLock();
+  win=el("div",null,document.body); win.className="box win"; el("h2",title,win);
+  win.addEventListener("keydown",e=>{ if(e.code==="Escape") close(); e.stopPropagation(); });
+  return win;
+}
+
+/* --- Enigmi: la prima risposta di ogni lista è quella giusta --- */
+const Q=[
+["Le tre scatole",30,"Per Carnevale ci sono tre scatole: MASCHERE, CAPPELLI e MISTO. Tutte e tre le etichette sono sbagliate. Puoi estrarre un solo oggetto da una sola scatola. Quale scegli per sistemare tutte le etichette?",["Quella con scritto MISTO","Quella con scritto MASCHERE","Quella con scritto CAPPELLI","Un oggetto solo non basta"],"Pensa a quale scatola, essendo etichettata male, contiene di sicuro un solo tipo di oggetti."],
+["Il cannolo leggero",30,"Ci sono 9 cannoli identici all’aspetto, ma uno ha meno ricotta ed è più leggero. Con una bilancia a due piatti, quante pesate bastano per trovarlo di sicuro?",["2","3","4","8"],"Dividi i cannoli in tre gruppi."],
+["La lumaca e il pino",20,"Una lumaca sale su un tronco alto 10 metri. Di giorno sale di 3 metri, di notte scivola di 2. In quale giorno arriva in cima?",["L’ottavo","Il decimo","Il settimo","Il nono"],"L’ultimo giorno non fa in tempo a scivolare."],
+["Le due micce",50,"Hai due micce e un accendino. Ognuna brucia in un’ora esatta, ma in modo irregolare. Come misuri 45 minuti?",["Accendo la prima ai due capi e la seconda a uno; finita la prima, accendo l’altro capo della seconda","Taglio una miccia a tre quarti e la accendo","Accendo entrambe ai due capi, una dopo l’altra","Accendo la prima a un capo e aspetto che arrivi a tre quarti"],"Una miccia accesa ai due capi dura la metà."],
+["I palloncini",30,"Alla festa tutti i palloncini sono gialli tranne due, tutti blu tranne due e tutti rossi tranne due. Quanti palloncini ci sono?",["3","6","4","2"],"Prova con un numero molto piccolo."],
+["Il ponte sospeso",50,"Quattro persone devono attraversare di notte un ponte con una sola torcia. Passano al massimo in due, al passo del più lento, e la torcia va riportata. Impiegano 1, 2, 5 e 10 minuti. Qual è il tempo minimo?",["17 minuti","19 minuti","21 minuti","15 minuti"],"I due più lenti dovrebbero attraversare insieme."],
+["Il ritratto",40,"Un uomo guarda una foto e dice: «Non ho fratelli né sorelle, ma il padre di quest’uomo è figlio di mio padre». Chi c’è nella foto?",["Suo figlio","Lui stesso","Suo padre","Suo nipote"],"Chi è il «figlio di mio padre», per chi non ha fratelli?"],
+["Il gabbiano",40,"Due amici distanti 100 metri si corrono incontro, uno a 4 e l’altro a 6 metri al secondo. Un gabbiano a 15 metri al secondo fa la spola tra loro finché si incontrano. Quanta strada vola?",["150 metri","100 metri","200 metri","Infinita"],"Non seguire il gabbiano: chiediti per quanto tempo vola."],
+["La sveglia",20,"Vai a letto alle 8 di sera e punti una vecchia sveglia a lancette, senza indicazione di giorno o notte, sulle 9. Quanto dormi prima che suoni?",["1 ora","13 ore","12 ore","11 ore"],"La sveglia non sa che intendi domattina."],
+["La stanza buia",50,"Fuori da una stanza chiusa ci sono tre interruttori; uno solo accende una vecchia lampadina all’interno. Qual è il numero minimo di volte in cui devi entrare per scoprire quale?",["Una","Due","Tre","Nessuna"],"Una lampadina non fa soltanto luce."]
+];
+let done=store.get("enigmi",{});
+const total=()=>Object.values(done).reduce((a,d)=>a+(d.pts||0),0), MAX=Q.reduce((a,q)=>a+q[1],0);
+const hud=el("div",null,document.body); hud.className="box"; hud.style.cssText="left:50%;top:54px;transform:translateX(-50%);padding:4px 12px;font-size:13px";
+function score(){ const n=Object.values(done).filter(d=>d.ok).length; hud.textContent="Picarati: "+total()+"/"+MAX+" · Enigmi: "+n+"/"+Q.length; }
+score();
+function puzzle(i){
+  const q=Q[i], d=done[i]||(done[i]={wrong:0,hint:false}), w=open(q[0]);
+  el("p",q[2],w);
+  const value=()=>Math.max(5,q[1]-d.wrong*10-(d.hint?5:0)), msg=el("p",d.ok?"Già risolto: "+d.pts+" picarati. Risposta: "+q[3][0]:"Vale "+value()+" picarati.",w);
+  if(!d.ok){
+    q[3].map((a,n)=>[a,n]).sort(()=>Math.random()-.5).forEach(([a,n])=>{
+      const b=button(a,w,()=>{ if(d.ok) return;
+        if(n===0){ d.ok=true; d.pts=value(); msg.textContent="Esatto! +"+d.pts+" picarati"+(Object.values(done).filter(x=>x.ok).length===Q.length?"\nHai risolto tutti gli enigmi. Un vero gentiluomo!":""); }
+        else { d.wrong++; b.disabled=true; b.style.opacity=.4; msg.textContent="Non è così. Ora vale "+value()+" picarati."; }
+        store.set("enigmi",done); score(); });
+      b.style.display="block"; b.style.width="100%"; b.style.textAlign="left";
+    });
+    button("Suggerimento (−5)",w,()=>{ d.hint=true; store.set("enigmi",done); msg.textContent=q[4]+"\nOra vale "+value()+" picarati."; });
+  }
+  button("Chiudi",w,close);
+}
+const eb=el("button","Enigma del quadro",document.getElementById("card")); eb.id="enigma"; let current=0;
+eb.onclick=()=>puzzle(current);
+const oc=openCard; openCard=function(i){ oc(i); current=i; eb.style.display=Q[i]?"":"none"; };
+
+/* --- Diario sul leggio --- */
+const LX=6, LZ=-8;
+const lect=new THREE.Group(); lect.position.set(LX,0,LZ); lect.rotation.y=-.5; scene.add(lect);
+const wood=new THREE.MeshStandardMaterial({color:0x4a2f1b,roughness:.55}), paper=new THREE.MeshStandardMaterial({color:0xf4ecd8,roughness:.9,emissive:0x2a2418});
+function part(geo,mat,x,y,z,parent){ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); (parent||lect).add(m); m.userData.idx=111; clickables.push(m); return m; }
+part(new THREE.CylinderGeometry(.35,.45,.12,20),wood,0,.06,0); part(new THREE.CylinderGeometry(.08,.12,1.1,12),wood,0,.65,0);
+const top=new THREE.Group(); top.position.set(0,1.25,0); top.rotation.x=.45; lect.add(top);
+part(new THREE.BoxGeometry(1.1,.08,.75),wood,0,0,0,top); part(new THREE.BoxGeometry(1.1,.08,.08),wood,0,.06,.38,top);
+[-1,1].forEach(s=>{ part(new THREE.BoxGeometry(.45,.07,.6),paper,s*.23,.08,0,top).rotation.z=s*.06;
+  for(let i=0;i<7;i++) part(new THREE.BoxGeometry(.33,.004,.012),wood,s*.23,.125+.001*i,-.2+i*.065,top); });
+const bl=blocked; blocked=function(x,z){ return bl(x,z)||Math.hypot(x-LX,z-LZ)<.8; };
+const where=location.hostname.endsWith(".github.io")?location.hostname.split(".")[0]+"/"+(location.pathname.split("/")[1]||""):"";
+let cfg=store.get("github",{repo:where,token:""}), pages=store.get("diario",[]);
+const merge=list=>{ const m=new Map(pages.concat(list).map(p=>[p.id,p])); pages=[...m.values()].sort((a,b)=>a.id-b.id); store.set("diario",pages); };
+const api=()=>"https://api.github.com/repos/"+cfg.repo+"/contents/diario.json";
+const headers=()=>({Authorization:"Bearer "+cfg.token,Accept:"application/vnd.github+json"});
+async function remote(){
+  if(cfg.token&&cfg.repo){
+    const r=await fetch(api(),{headers:headers(),cache:"no-store"});
+    if(r.status===404) return {list:[]};
+    if(!r.ok) throw new Error("GitHub risponde "+r.status);
+    const j=await r.json(); return {sha:j.sha,list:JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\s/g,"")))))};
+  }
+  const r=await fetch("diario.json?"+Date.now()); return {list:r.ok?await r.json():[]};
+}
+async function push(){
+  const f=await remote(); merge(f.list);
+  const r=await fetch(api(),{method:"PUT",headers:headers(),body:JSON.stringify({message:"Nuova pagina del diario",sha:f.sha,content:btoa(unescape(encodeURIComponent(JSON.stringify(pages,null,1))))})});
+  if(!r.ok) throw new Error("GitHub risponde "+r.status);
+}
+function diary(){
+  const w=open("Il diario"), list=el("div",null,w); list.style.cssText="max-height:30vh;overflow:auto";
+  const show=()=>{ list.textContent=""; if(!pages.length) el("p","Le pagine sono ancora bianche.",list); pages.forEach(p=>{ el("small",new Date(p.id).toLocaleString("it-IT")+(p.who?" · "+p.who:""),list); el("p",p.text,list); }); list.scrollTop=1e6; };
+  show(); remote().then(f=>{ merge(f.list); show(); }).catch(()=>{});
+  const who=el("input",null,w); who.type="text"; who.placeholder="Il tuo nome";
+  const tx=el("textarea",null,w); tx.rows=4; tx.maxLength=2000; tx.placeholder="Scrivi qui…";
+  const msg=el("p","",null);
+  button("Scrivi nel diario",w,async()=>{
+    const text=tx.value.trim(); if(!text) return;
+    const saved=(pages.push({id:Date.now(),who:who.value.trim(),text}),store.set("diario",pages)); tx.value=""; show();
+    if(!cfg.token){ msg.textContent=saved?"Salvato in questo browser.":"Il browser non permette di salvare."; return; }
+    msg.textContent="Salvo su GitHub…";
+    try{ await push(); msg.textContent="Salvato su GitHub."; show(); }catch(e){ msg.textContent="Salvato solo qui. "+e.message; }
+  });
+  button("Collega GitHub",w,()=>{
+    const s=open("Collega GitHub"); el("p","La chiave resta solo in questo browser. Usala solo sul tuo computer.",s);
+    const r=el("input",null,s); r.type="text"; r.value=cfg.repo; r.placeholder="nomeutente/repository";
+    const k=el("input",null,s); k.type="password"; k.value=cfg.token; k.placeholder="Token di GitHub";
+    button("Salva",s,()=>{ cfg={repo:r.value.trim(),token:k.value.trim()}; store.set("github",cfg); diary(); });
+    button("Scollega",s,()=>{ cfg={repo:cfg.repo,token:""}; store.set("github",cfg); diary(); });
+  });
+  button("Chiudi",w,close); w.appendChild(msg);
+}
+const act=activate; activate=function(i){ if(i===111) diary(); else act(i); };
+const tipEl=document.getElementById("tip");
+(function hint(){ if(!cardOpen&&!dlgOpen&&hit(null,true)===111){ tipEl.textContent="Clicca per scrivere nel diario"; tipEl.style.display="block"; } requestAnimationFrame(hint); })();
+
+/* --- Menu di pausa (tasto P o pulsante) --- */
+let opt=store.get("opzioni",{music:1,fx:1,q:"alta"}); window.VOL=opt;
+const spots=scene.children.filter(o=>o.isSpotLight);
+function apply(){
+  renderer.setPixelRatio(opt.q==="alta"?Math.min(devicePixelRatio,2):opt.q==="media"?1:.7); resize();
+  spots.forEach(s=>s.visible=opt.q!=="bassa");
+  if(aud) aud.volume=.5*opt.music; if(window.setFx) window.setFx(opt.fx);
+  store.set("opzioni",opt);
+}
+function slider(label,key,w){ el("div",label,w); const r=el("input",null,w); r.type="range"; r.min=0; r.max=1; r.step=.05; r.value=opt[key]; r.style.width="100%"; r.oninput=()=>{ opt[key]=+r.value; apply(); }; }
+function pause(){
+  if(document.getElementById("intro")) return;
+  const w=open("Pausa"); slider("Volume musica","music",w); slider("Volume effetti","fx",w);
+  el("div","Qualità grafica",w); const s=el("select",null,w); ["alta","media","bassa"].forEach(v=>{ el("option",v,s).value=v; }); s.value=opt.q; s.onchange=()=>{ opt.q=s.value; apply(); };
+  el("br",null,w); button("Continua",w,close);
+  const re=button("Ricomincia",w,()=>{ if(re.dataset.sure){ store.set("enigmi",{}); location.reload(); } else { re.dataset.sure=1; re.textContent="Sicuro? Azzera quadri ed enigmi (il diario resta)"; } });
+}
+const pb=el("button","⏸ Pausa",null); pb.className="box"; pb.onclick=()=>{ pb.blur(); pause(); }; document.getElementById("audiobar").prepend(pb);
+addEventListener("keydown",e=>{ if(e.code==="KeyP"&&!cardOpen&&!dlgOpen) pause(); else if(e.code==="Escape") close(); });
+apply();
 })();
 </script>
 </body>
