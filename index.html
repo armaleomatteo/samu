@@ -35,6 +35,13 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
 </head>
 <body>
+<div id="intro" style="position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 35%,#3a2b22,#0d0a09 70%);color:#efe8dc;text-align:center;padding:20px">
+  <h1 style="margin:0;font-weight:normal;font-size:clamp(36px,7vw,72px);color:#d9a766">Il museo</h1>
+  <p style="margin:0">Un’avventura tra i ricordi</p>
+  <div style="width:min(320px,70vw);height:6px;background:#0008;border-radius:3px"><div id="bar" style="width:5%;height:100%;background:#d9a766;border-radius:3px;transition:width .3s"></div></div>
+  <div id="load">Carico la sala…</div>
+  <button id="play" disabled style="font:inherit;font-size:24px;padding:10px 48px;border:2px solid #d9a766;background:transparent;color:#efe8dc;border-radius:6px;cursor:pointer;opacity:.3">Gioca</button>
+</div>
 <canvas id="c"></canvas>
 <div id="dot"></div>
 <div class="box" id="help">Clicca nella scena per guardarti intorno. Cammina con W A S D o con le frecce. Clicca un quadro o la sua targhetta per ingrandirlo, oppure lo specchio. Attento al proiettore! Esc per liberare il mouse.</div>
@@ -51,6 +58,12 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Reflector.js"></script>
+<script>
+window.LOAD={busy:false};
+THREE.DefaultLoadingManager.onStart=()=>{ LOAD.busy=true; };
+THREE.DefaultLoadingManager.onLoad=()=>{ LOAD.busy=false; };
+THREE.DefaultLoadingManager.onProgress=(u,n,t)=>{ LOAD.busy=n<t; document.getElementById("bar").style.width=Math.round(100*n/t)+"%"; };
+</script>
 <script>
 /* =====================================================
    CONFIGURAZIONE — modifica solo questa parte
@@ -1316,6 +1329,77 @@ stones.forEach(o=>tileUV(o.geometry,2));
 if(stones.length) dress(stones[0].material,"camino",0xffffff,1,1.2);
 // neve: il colore di giorno e sera resta gestito dal gioco
 snows.forEach(o=>{ tileUV(o.geometry,6); load("neve_color",t=>{ o.material.map=t; o.material.needsUpdate=true; }); });
+})();
+</script>
+<script>
+/* ===== ESTERNO (alberi, cielo, neve), TAPPETO e SCHERMATA INIZIALE ===== */
+(function(){
+const TL=new THREE.TextureLoader(), Z=-D/2, meshes=[], pines=[];
+scene.traverse(o=>{ if(o.isMesh) meshes.push(o); });
+const find=w=>meshes.find(o=>o.geometry.parameters&&o.geometry.parameters.width===w&&o.material.map!==undefined);
+
+// cielo: textures/cielo.jpg (panorama 360°), se c'è
+const sky=meshes.find(o=>o.geometry.parameters&&o.geometry.parameters.width===300&&o.material.map);
+TL.load("textures/cielo.jpg",t=>{ t.repeat.set(.4,.45); t.offset.set(.3,.4); t.minFilter=THREE.LinearFilter; sky.material.map=t; sky.material.needsUpdate=true; });
+
+// tappeto: textures/tappeto.jpg, ruotato se è verticale
+const rugM=find(14);
+TL.load("textures/tappeto.jpg",t=>{
+  const im=t.image, c=document.createElement("canvas"); c.width=2048; c.height=1170; const x=c.getContext("2d");
+  if(im.height>im.width){ x.translate(1024,585); x.rotate(Math.PI/2); x.drawImage(im,-585,-1024,1170,2048); } else x.drawImage(im,0,0,2048,1170);
+  const n=new THREE.CanvasTexture(c); n.anisotropy=8; rugM.material.map=n; rugM.material.needsUpdate=true;
+});
+
+// alberi: models/pino.glb sostituisce i pini a coni, se c'è
+scene.children.forEach(g=>{ const c=g.children[0]; if(g.isGroup&&c&&c.geometry&&c.geometry.parameters&&c.geometry.parameters.radiusTop===.12) pines.push(g); });
+new THREE.GLTFLoader().load("models/pino.glb",gl=>{
+  const m=gl.scene, b=new THREE.Box3().setFromObject(m), h=b.max.y-b.min.y, k=4.2/h, mid=b.getCenter(new THREE.Vector3());
+  m.scale.multiplyScalar(k); m.position.set(-mid.x*k,-b.min.y*k,-mid.z*k);
+  pines.forEach((g,i)=>{ const h2=new THREE.Group(); h2.rotation.y=i*2.4; h2.add(m.clone()); g.children.forEach(c=>c.visible=false); g.add(h2); });
+},undefined,()=>{});
+
+// terreno innevato con dune morbide (piatto vicino alla finestra)
+const ground=find(400)||meshes.find(o=>o.geometry.parameters&&o.geometry.parameters.width===400);
+if(ground){
+  const geo=new THREE.PlaneGeometry(400,90,200,60), a=geo.attributes.position, uv=geo.attributes.uv;
+  for(let i=0;i<a.count;i++){ const x=a.getX(i), y=a.getY(i), far=Math.min(1,Math.max(0,(45-y)/14));
+    a.setZ(i,far*(.35*Math.sin(x*.21+y*.13)+.25*Math.sin(x*.07-y*.31)+.3)); uv.setXY(i,uv.getX(i)*66,uv.getY(i)*15); }
+  geo.computeVertexNormals(); ground.geometry=geo;
+}
+// neve sul davanzale esterno
+const sill=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,WINDOW.hw*2,12),new THREE.MeshLambertMaterial({color:0xf2f6ff,emissive:0x333a48}));
+sill.rotation.z=Math.PI/2; sill.scale.z=1.8; sill.position.set(0,WINDOW.y0-.02,Z-.35); scene.add(sill);
+
+// fiocchi tondi e sfumati, su tre profondità, con il vento
+const fc=document.createElement("canvas"); fc.width=fc.height=64; const fx=fc.getContext("2d");
+const gr=fx.createRadialGradient(32,32,2,32,32,30); gr.addColorStop(0,"rgba(255,255,255,1)"); gr.addColorStop(.45,"rgba(255,255,255,.75)"); gr.addColorStop(1,"rgba(255,255,255,0)");
+fx.fillStyle=gr; fx.fillRect(0,0,64,64); const flake=new THREE.CanvasTexture(fc);
+snow.material.map=flake; snow.material.size=.2; snow.material.needsUpdate=true;
+const layers=[[900,.09,14,10,.7],[350,.17,16,6,1.1]].map(([n,size,w,deep,v])=>{
+  const P=new Float32Array(n*3); for(let i=0;i<n;i++){ P[i*3]=(Math.random()-.5)*w; P[i*3+1]=Math.random()*8-.3; P[i*3+2]=Z-.6-Math.random()*deep; }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(P,3));
+  const pt=new THREE.Points(g,new THREE.PointsMaterial({map:flake,size,transparent:true,opacity:.9,depthWrite:false})); pt.frustumCulled=false; scene.add(pt);
+  return {P,a:g.attributes.position,w,v};
+});
+const clk=new THREE.Clock();
+(function fall(){
+  const dt=Math.min(clk.getDelta(),.05), t=clk.elapsedTime, wind=.25+.35*Math.sin(t*.23);
+  layers.forEach(l=>{ const P=l.P; for(let i=0;i<P.length;i+=3){
+      P[i+1]-=l.v*(.7+(i%11)*.06)*dt; P[i]+=(wind+.35*Math.sin(t*1.3+i))*dt;
+      if(P[i+1]<-.3) P[i+1]+=8; if(P[i]>l.w/2) P[i]-=l.w; }
+    l.a.needsUpdate=true; });
+  requestAnimationFrame(fall);
+})();
+
+// schermata iniziale: aspetta il caricamento, prepara gli shader, poi "Gioca"
+const play=document.getElementById("play"), t0=Date.now(); cardOpen=true;
+const wait=setInterval(()=>{
+  if((LOAD.busy&&Date.now()-t0<30000)||Date.now()-t0<1200) return;
+  clearInterval(wait); document.getElementById("load").textContent="Preparo luci e shader…";
+  setTimeout(()=>{ renderer.compile(scene,cam); document.getElementById("bar").style.width="100%";
+    document.getElementById("load").textContent="Tutto pronto!"; play.disabled=false; play.style.opacity=1; },100);
+},200);
+play.onclick=()=>{ document.getElementById("intro").remove(); cardOpen=false; play.blur(); };
 })();
 </script>
 </body>
