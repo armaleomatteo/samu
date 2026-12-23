@@ -1279,6 +1279,44 @@ setStatus("galleria","Galleria con faretti caricata");
 setTimeout(()=>setStatus("galleria",null),5000);
 })();
 </script>
-<script src="galleria.js"></script>
+<script>
+/* ===== TEXTURE (cartella "textures") ===== */
+(function(){
+const L=new THREE.TextureLoader(), an=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+function load(name,cb){
+  L.load("textures/"+name+".jpg",t=>{ t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=an; cb(t); },
+    undefined,()=>setStatus(name,"Non trovo textures/"+name+".jpg"));
+}
+// ripete la texture ogni "tile" metri, qualunque sia la grandezza del pezzo
+function tileUV(geo,tile){
+  const p=geo.parameters, uv=geo.attributes.uv; if(geo.userData.tiled) return; geo.userData.tiled=true;
+  const f=geo.type==="BoxGeometry"
+    ? [[p.depth,p.height],[p.depth,p.height],[p.width,p.depth],[p.width,p.depth],[p.width,p.height],[p.width,p.height]]
+    : [[p.width,p.height]];
+  for(let i=0;i<uv.count;i++){ const d=f[Math.floor(i/4)]; uv.setXY(i,uv.getX(i)*d[0]/tile,uv.getY(i)*d[1]/tile); }
+  uv.needsUpdate=true;
+}
+function dress(mat,name,color,rough,bump){
+  load(name+"_color",t=>{ mat.map=t; mat.color.setHex(color); mat.needsUpdate=true; });
+  load(name+"_normal",t=>{ mat.normalMap=t; mat.normalScale.set(bump,bump); mat.needsUpdate=true; });
+  load(name+"_rough",t=>{ mat.roughnessMap=t; mat.roughness=rough; mat.needsUpdate=true; });
+}
+const floors=[], walls=[], stones=[], snows=[];
+scene.traverse(o=>{
+  if(!o.isMesh) return; const m=o.material, p=o.geometry.parameters||{};
+  if(m===wallMat) walls.push(o);
+  else if(o===floor||(p.width===7&&p.height===7&&m.map)) floors.push(o);
+  else if(m.isMeshStandardMaterial&&m.color.getHex()===0x6b625a) stones.push(o);
+  else if(m.isMeshLambertMaterial&&p.width===400) snows.push(o);
+});
+walls.forEach(o=>tileUV(o.geometry,2.5));
+dress(wallMat,"muro",0xf2ead8,1,.6);
+floors.forEach(o=>{ tileUV(o.geometry,3.4); dress(o.material,"pavimento",0xd8d0c8,.9,.8); });
+stones.forEach(o=>tileUV(o.geometry,2));
+if(stones.length) dress(stones[0].material,"camino",0xffffff,1,1.2);
+// neve: il colore di giorno e sera resta gestito dal gioco
+snows.forEach(o=>{ tileUV(o.geometry,6); load("neve_color",t=>{ o.material.map=t; o.material.needsUpdate=true; }); });
+})();
+</script>
 </body>
 </html>
